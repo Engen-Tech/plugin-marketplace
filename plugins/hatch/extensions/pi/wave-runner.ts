@@ -88,16 +88,28 @@ async function updateRefsTransaction(cwd: string, commands: string[]): Promise<v
   });
 }
 
+// The landed items' lists, each command once. Each item names its own checks, so two items
+// can give one id to different commands; both run, and a repeated id takes the first free
+// `-2`, `-3`, ... in plan order, cut to the 64 characters validatePlan allows.
 function dedupeChecks(checks: HatchCheckPlanEntry[]): HatchCheckPlanEntry[] {
   const seen = new Set<string>();
-  const result: HatchCheckPlanEntry[] = [];
-  for (const check of checks) {
+  const kept = checks.filter((check) => {
     const key = `${check.cwd}\0${check.command}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return false;
     seen.add(key);
-    result.push({ ...check, purpose: "floor" });
-  }
-  return result;
+    return true;
+  });
+  const taken = new Set(kept.map((check) => check.id));
+  const used = new Set<string>();
+  return kept.map((check): HatchCheckPlanEntry => {
+    let id = check.id;
+    for (let n = 2; used.has(id); n += 1) {
+      const candidate = `${check.id.slice(0, 63 - String(n).length)}-${n}`;
+      if (!taken.has(candidate)) id = candidate;
+    }
+    used.add(id);
+    return { ...check, id, purpose: "floor" };
+  });
 }
 
 // The lone landed merge whose merge checks already cover the post-wave floor, or undefined.

@@ -1061,7 +1061,8 @@ function hostVerdictNextStep(
 /**
  * The next step for a build whose worker returned `blocked` itself, with no check or
  * gate behind it. A check that can pass only after the item lands or deploys is a plan
- * gap, so the step names the replan routes and why a hand landing is not one. The
+ * gap, so the step names the replan routes and why a hand landing is not one; it also
+ * names them for a worker that reports a conflict between the contract and the check. The
  * runner does not settle here whether any item has landed, so both routes are named.
  */
 function workerBlockedNextStep(binder: string, build: HatchBuildItemResult): string | undefined {
@@ -1074,6 +1075,7 @@ function workerBlockedStep(binder: string): string {
     `Fix what stopped the worker, then ask Pi to \`Deliver binder ${binder}.\` again (\`hatch_dispatch\` action \`deliverBinder\`); ` +
     "if the item's check can pass only after the item lands or deploys, replan it with a later drill stage (hatch-plan `plan:prelanding`): " +
     "withdraw the binder if none of its items has landed, otherwise plan a successor binder (docs/how-to/binder-repair.md). " +
+    "If the worker reports that the item's contract and its check conflict, a rerun of the same plan cannot pass: plan a successor binder, or withdraw the binder if none of its items has landed. " +
     "Landing the work by hand bypasses the gates and leaves the item with no done ref, so a later run cannot see it."
   );
 }
