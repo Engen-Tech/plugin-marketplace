@@ -24,7 +24,7 @@
         ]
       },
       {
-        "matcher": "^(Task|Agent)$",
+        "matcher": "^(Task|Agent|SendMessage)$",
         "hooks": [
           {
             "type": "command",
@@ -36,7 +36,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^(Task|Agent)$",
+        "matcher": "^(Task|Agent|SendMessage)$",
         "hooks": [
           {
             "type": "command",

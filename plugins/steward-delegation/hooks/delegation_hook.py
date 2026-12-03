@@ -35,6 +35,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 import time
@@ -514,16 +515,72 @@ def _tee_rule(command):
     return _TEE_RE.search(command) is not None
 
 
+# "git", then any global options such as "-C <dir>" or "-c key=value",
+# so "git -C repo commit" reads the same as "git commit".
+_GIT_PREFIX = r"\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*\s+"
+
 # git subcommands that mutate history or state, except the read-only or
-# abort/undo flags that just cancel an in-progress operation.
+# abort/undo flags that just cancel an in-progress operation. (?![\w-])
+# stops "merge" matching "merge-base" or "merge-tree", which only read.
+# A plain push is not here: see _git_push_rewrite_rule.
 _GIT_MUTATE_RE = re.compile(
-    r"\bgit\s+(commit|push|merge|rebase|cherry-pick|am|apply)\b"
+    _GIT_PREFIX
+    + r"(commit|merge|merge-file|rebase|cherry-pick|am|apply)(?![\w-])"
     r"(?!\s+--(abort|continue|quit|skip|check|dry-run)\b)"
 )
 
 
 def _git_mutate_rule(command):
     return _GIT_MUTATE_RE.search(command) is not None
+
+
+# A push of existing commits is publishing, which the operator's word
+# gates. A push that rewrites or deletes remote history still counts.
+# The rule reads shell words with quotes removed, so "+feat" and ':feat'
+# are judged like +feat and :feat.
+_PUSH_REWRITE_TOKEN_RE = re.compile(
+    r"--force(?:-with-lease|-if-includes)?(?:=\S*)?$"
+    r"|--delete$|--mirror$|--prune$"
+    r"|-[a-zA-Z]*[fd][a-zA-Z]*$"
+    r"|[+:]\S+$"
+)
+
+# git global options that take the next word as their value.
+_GIT_VALUE_OPTIONS = frozenset((
+    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
+))
+
+
+def _git_push_args(tokens, start):
+    """The words of a "git ... push ..." command whose "git" is at
+    tokens[start], or None if it is not a push."""
+    i = start + 1
+    while i < len(tokens) and tokens[i].startswith("-"):
+        i += 2 if tokens[i] in _GIT_VALUE_OPTIONS else 1
+    if i >= len(tokens) or tokens[i] != "push":
+        return None
+    args = []
+    for tok in tokens[i + 1:]:
+        if tok in _SHELL_OPERATORS:
+            break
+        args.append(tok)
+    return args
+
+
+def _git_push_rewrite_rule(command):
+    tokens = _shell_tokens(command)
+    if tokens is None:
+        # Cannot split it: count it if it might be a push at all.
+        return re.search(_GIT_PREFIX + r"push(?![\w-])", command) is not None
+    for start, tok in enumerate(tokens):
+        if tok != "git" and not tok.endswith("/git"):
+            continue
+        args = _git_push_args(tokens, start)
+        if args is None or "--dry-run" in args or "-n" in args:
+            continue
+        if any(_PUSH_REWRITE_TOKEN_RE.match(t) for t in args):
+            return True
+    return False
 
 
 # Indicators that a "python3 - <<HEREDOC" body actually writes to disk.
@@ -585,10 +642,11 @@ def _heredoc_redirect_rule(command):
     return _write_redirect_rule(command)
 
 
-# Each entry is (name, rule, uses_raw_text). Every rule except the
-# python-heredoc one runs against the quote-masked, heredoc-stripped
-# text; the python-heredoc rule needs the raw command so it can read the
-# real heredoc body. Add a new family by adding one more tuple here.
+# Each entry is (name, rule, uses_raw_text). Most rules run against the
+# quote-masked, heredoc-stripped text. The python-heredoc rule needs the
+# raw command to read the real heredoc body, and the push rule splits the
+# raw command into shell words itself. Add a new family by adding one
+# more tuple here.
 BASH_WRITE_RULES = [
     ("redirect", _write_redirect_rule, False),
     ("tee", _tee_rule, False),
@@ -596,7 +654,9 @@ BASH_WRITE_RULES = [
     ("perl-inplace", _regex_rule(r"\bperl\s+-[a-zA-Z]*i"), False),
     ("heredoc-redirect", _heredoc_redirect_rule, False),
     ("git-mutate", _git_mutate_rule, False),
-    ("gh-pr-mutate", _regex_rule(r"\bgh\s+pr\s+(create|edit|merge)\b"), False),
+    ("git-push-rewrite", _git_push_rewrite_rule, True),
+    # gh pr create, edit and merge are not here: they publish built work,
+    # which the operator's word gates. steward-prose-gate checks the text.
     ("fs-verbs", _regex_rule(
         r"(^|&&|;|\|)\s*(mv|cp|rm|mkdir|touch|ln|chmod|chown|install)\b"
         r"|\bxargs\s+rm\b",
@@ -613,16 +673,162 @@ BASH_WRITE_RULES = [
 ]
 
 
+def matched_write_rules(command):
+    """Names of every rule above that this Bash command matches."""
+    if not command:
+        return []
+    cleaned = _clean_for_classification(command)
+    return [name for name, rule, uses_raw in BASH_WRITE_RULES
+            if rule(command if uses_raw else cleaned)]
+
+
 def classify_bash_command(command):
     """True if this Bash command is a direct write, by the rules above."""
-    if not command:
-        return False
-    cleaned = _clean_for_classification(command)
-    for _name, rule, uses_raw in BASH_WRITE_RULES:
-        target = command if uses_raw else cleaned
-        if rule(target):
-            return True
-    return False
+    return bool(matched_write_rules(command))
+
+
+# Rules whose only effect is writing the files named as redirect or tee
+# targets. A command matching only these is judged by its targets.
+_TARGET_ONLY_RULES = frozenset(("redirect", "tee", "heredoc-redirect"))
+
+_SHELL_OPERATORS = frozenset(("&&", "||", ";", "|", "&", "|&", "(", ")", ";;"))
+_OUTPUT_REDIRECTS = frozenset((">", ">>", "&>", "&>>", ">|"))
+_INPUT_REDIRECTS = frozenset(("<", "<<", "<<-", "<<<", "<>"))
+
+
+def _is_operator(token):
+    return token != "" and all(c in "();<>|&" for c in token)
+
+
+def _shell_tokens(command):
+    """Shell words and operators, quote-aware, with heredoc bodies cut
+    out. None if the command cannot be split (unbalanced quotes)."""
+    text = _strip_heredoc_bodies(command).replace("\n", " ; ")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    # shlex drops everything after a "#", even inside a URL, which could
+    # hide a later write. Keep every word.
+    lexer.commenters = ""
+    try:
+        raw_tokens = list(lexer)
+    except ValueError:
+        return None
+    tokens = []
+    for tok in raw_tokens:
+        tokens.extend(_split_operators(tok) if _is_operator(tok) else [tok])
+    return tokens
+
+
+# shlex joins a run of operator characters into one word, such as ");"
+# or "&&(". Split it back into these, longest first.
+_KNOWN_OPERATORS = ("&>>", "<<<", "&&", "||", ";;", "|&", "&>", ">>", ">|",
+                    ">&", "<<", "<>", "<", ">", ";", "|", "&", "(", ")")
+
+
+def _split_operators(text):
+    parts = []
+    while text:
+        op = next((o for o in _KNOWN_OPERATORS if text.startswith(o)), text[0])
+        parts.append(op)
+        text = text[len(op):]
+    return parts
+
+
+# Separators after which the shell's directory is no longer known once a
+# cd has run: the next command may run whether or not the cd worked, or
+# in another process.
+_UNTRUSTING_SEPARATORS = frozenset((";", ";;", "||", "&", ")"))
+
+# A cd is trusted only as a fresh top-level command after one of these.
+_TRUSTED_CD_PREV = (None, "&&", ";", "&")
+
+_DIRECTORY_CHANGERS = frozenset(("cd", "pushd", "popd"))
+
+
+def bash_write_targets(command, env, cwd=None):
+    """The files this command writes through a redirect or tee, as
+    (raw, resolved) pairs. A relative target resolves against cwd, or
+    against the last cd when that cd is a top-level command joined to the
+    write by &&. After any other cd (in a subshell or group, joined by ;
+    or ||, pushd, ...) a relative target cannot be placed. None if any
+    target cannot be read for certain: a variable, a command
+    substitution, or a relative path after a cd we cannot trust."""
+    tokens = _shell_tokens(command)
+    if tokens is None:
+        return None
+    targets = []
+    base = ""  # "" means no cd yet; None means a cd we cannot trust
+    start = cwd or ""
+    depth = 0
+    prev = None
+    in_tee = False
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        nxt = tokens[i + 1] if i + 1 < len(tokens) else None
+        at_command_start = prev is None or prev in _SHELL_OPERATORS
+        raw = None
+        if _is_operator(tok):
+            in_tee = False if tok in _SHELL_OPERATORS else in_tee
+            if tok == "(":
+                depth += 1
+            elif tok == ")":
+                depth = max(depth - 1, 0)
+            if tok in _UNTRUSTING_SEPARATORS and base != "":
+                base = None
+            if tok in _OUTPUT_REDIRECTS:
+                if nxt is None or _is_operator(nxt):
+                    return None
+                raw = nxt
+                i += 1
+            elif tok == ">&":
+                if nxt is None or not (nxt.isdigit() or nxt == "-"):
+                    return None
+                i += 1
+            elif tok in _INPUT_REDIRECTS:
+                i += 1
+        elif tok in _DIRECTORY_CHANGERS:
+            has_arg = nxt is not None and not _is_operator(nxt)
+            after = tokens[i + 2] if has_arg and i + 2 < len(tokens) else None
+            if (tok == "cd" and has_arg and after == "&&" and depth == 0
+                    and prev in _TRUSTED_CD_PREV):
+                base = _cd_base(start if base == "" else base, nxt, env)
+            else:
+                base = None
+            if has_arg:
+                i += 1
+        elif at_command_start and tok == "tee":
+            in_tee = True
+        elif in_tee and not tok.startswith("-"):
+            raw = tok
+        if raw is not None:
+            resolved = _resolve_target(base, raw, env)
+            if resolved is None:
+                return None
+            targets.append((raw, resolved))
+        prev = tokens[i]
+        i += 1
+    return targets
+
+
+def _cd_base(base, arg, env):
+    if "$" in arg or "`" in arg or arg == "-" or base is None:
+        return None
+    arg = _expand_user(arg, env)
+    if os.path.isabs(arg):
+        return arg
+    return os.path.normpath(os.path.join(base, arg)) if base else None
+
+
+def _resolve_target(base, raw, env):
+    if "$" in raw or "`" in raw:
+        return None
+    path = _expand_user(raw, env)
+    if os.path.isabs(path) or base == "":
+        return path
+    if base is None:
+        return None
+    return os.path.normpath(os.path.join(base, path))
 
 
 # ---------------------------------------------------------------------------
@@ -668,8 +874,31 @@ def default_allowlist_globs(env, harness="claude"):
         "**/*decisions*.md",
         "/tmp/**",
         "/private/tmp/**",
+        "/dev/null",
         "**/.claude/**",
-    ]
+    ] + _tmpdir_globs(env)
+
+
+def _tmpdir_globs(env):
+    """The session's temp dir, when TMPDIR is set. On macOS it often sits
+    under /var/folders, outside /tmp. It is used only if, with ".." and
+    symlinks resolved, it is absolute and at least two levels deep, so
+    "/srv/.." or "/tmp/.." widens nothing."""
+    value = env.get("TMPDIR") or ""
+    if not os.path.isabs(value):
+        return []
+    real = os.path.realpath(value)
+    if _depth(real) < 2:
+        return []
+    roots = [real]
+    named = os.path.normpath(value)
+    if named != real and _depth(named) >= 2:
+        roots.append(named)
+    return [os.path.join(root, "**") for root in roots]
+
+
+def _depth(path):
+    return len([p for p in path.split("/") if p])
 
 
 def extra_allowlist_globs(config_dir):
@@ -691,8 +920,9 @@ def is_allowlisted(path, env, cwd=None, harness="claude"):
     globs = default_allowlist_globs(env, harness) + extra_allowlist_globs(config_dir)
     candidate = _expand_user(path, env)
     if not os.path.isabs(candidate):
-        base = cwd or os.getcwd()
-        candidate = os.path.abspath(os.path.join(base, candidate))
+        candidate = os.path.join(cwd or os.getcwd(), candidate)
+    # Resolve ".." first, so "/tmp/../srv/x" is not matched as under /tmp.
+    candidate = os.path.normpath(candidate)
     for pattern in globs:
         expanded_pattern = _expand_user(pattern, env)
         if fnmatch.fnmatch(candidate, expanded_pattern):
@@ -708,11 +938,16 @@ _TOKEN_RE = re.compile(r"\S+")
 _BARE_FILENAME_RE = re.compile(r"^[\w.-]+\.[\w-]+$")
 
 
+# A redirect operator glued to its target, as in "2>/dev/null" or
+# ">>notes.md". It is cut off so only the path is checked.
+_GLUED_REDIRECT_RE = re.compile(r"^(?:\d*|&)>>?\|?")
+
+
 def _path_like_tokens(command):
     tokens = []
     for raw in _TOKEN_RE.findall(command):
-        token = raw.strip("'\"")
-        if not token:
+        token = _GLUED_REDIRECT_RE.sub("", raw).strip("'\"")
+        if not token or token == "/dev/null":
             continue
         if ("/" in token or token.startswith("~") or token.startswith(".")
                 or _BARE_FILENAME_RE.match(token)):
@@ -721,10 +956,25 @@ def _path_like_tokens(command):
 
 
 def bash_command_allowlisted(command, env, cwd=None, harness="claude"):
-    """A Bash command is exempt only if every path-looking token in it is
-    allowlisted, and there is at least one such token. A command that
-    touches one allowlisted path and one real path still counts."""
+    """Whether a write-shaped Bash command is exempt.
+
+    Every redirect or tee target must be allowlisted. If those are the
+    only writes, nothing else matters, so a cd target, a repo slug or a
+    URL in the same command does not block the exemption. If another
+    write rule also matched (rm, git commit, sed -i, ...), every other
+    path-looking word must be allowlisted too, and there must be at
+    least one, so a pathless "git commit" next to an append still counts."""
+    targets = bash_write_targets(command, env, cwd)
+    if targets is None:
+        return False
+    if not all(is_allowlisted(resolved, env, cwd, harness) for _raw, resolved in targets):
+        return False
+    if targets and set(matched_write_rules(command)) <= _TARGET_ONLY_RULES:
+        return True
     tokens = _path_like_tokens(command)
+    for raw, _resolved in targets:
+        if raw in tokens:
+            tokens.remove(raw)
     if not tokens:
         return False
     return all(is_allowlisted(t, env, cwd, harness) for t in tokens)
@@ -791,12 +1041,56 @@ def _classify_copilot_edit(tool_input, env, cwd):
     return True, is_allowlisted(path, env, cwd, "copilot")
 
 
+SMALL_EDIT_MAX_LINES = 10
+_PROSE_EXTENSIONS = (".md", ".markdown", ".txt", ".html", ".htm")
+
+
+def _line_count(text):
+    if not isinstance(text, str):
+        return None
+    return len(text.splitlines())
+
+
+def is_small_prose_edit(tool_name, tool_input):
+    """True for a Claude Code Edit or MultiEdit that changes at most 10
+    lines of old text and at most 10 lines of new text (summed across a
+    MultiEdit) in a prose file. replace_all can touch any number of
+    lines, so it never qualifies."""
+    if tool_name == "Edit":
+        edits = [tool_input]
+    elif tool_name == "MultiEdit":
+        edits = tool_input.get("edits")
+        if not isinstance(edits, list) or not edits:
+            return False
+    else:
+        return False
+    paths = [direct_edit_file_path(tool_name, tool_input)]
+    old_total = new_total = 0
+    for edit in edits:
+        if not isinstance(edit, dict) or edit.get("replace_all"):
+            return False
+        if edit is not tool_input and edit.get("file_path"):
+            paths.append(edit.get("file_path"))
+        old_lines = _line_count(edit.get("old_string"))
+        new_lines = _line_count(edit.get("new_string"))
+        if old_lines is None or new_lines is None:
+            return False
+        old_total += old_lines
+        new_total += new_lines
+    if old_total > SMALL_EDIT_MAX_LINES or new_total > SMALL_EDIT_MAX_LINES:
+        return False
+    return all(isinstance(p, str) and p.lower().endswith(_PROSE_EXTENSIONS)
+               for p in paths)
+
+
 def classify_tool_call(tool_name, tool_input, env, cwd=None, harness="claude"):
     """Returns (is_direct_edit, is_allowlisted)."""
     if harness == "copilot" and tool_name in ("Edit", "Write"):
         return _classify_copilot_edit(tool_input, env, cwd)
     if not isinstance(tool_input, dict):
         tool_input = {}
+    if is_small_prose_edit(tool_name, tool_input):
+        return False, False
     if tool_name in _DIRECT_EDIT_TOOLS:
         path = direct_edit_file_path(tool_name, tool_input)
         if not path:

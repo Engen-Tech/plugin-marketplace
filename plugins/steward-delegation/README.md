@@ -106,7 +106,15 @@ The full routing table and the reasoning behind it are in `skills/delegating/rou
 
 ## The delegation gate
 
-The gate watches direct edits on the main thread: Edit, Write, MultiEdit, NotebookEdit, and write-shaped shell commands such as a file redirect, `tee`, `sed -i`, `git commit` or `git push`, `gh pr create` or `gh pr edit`, `mv`, `cp`, `rm`, `mkdir`, `touch`, a package install, or a Python heredoc that writes a file. Read-only commands pass. Work done inside a subagent is not gated. On Claude Code a session started with `--agent` is still gated.
+The gate watches direct edits on the main thread: Edit, Write, MultiEdit, NotebookEdit, and write-shaped shell commands. A write-shaped command changes something on disk or rewrites history: a file redirect, `tee`, `sed -i`, `git commit`, `git merge`, `git rebase`, `git cherry-pick`, `git am`, `git apply`, a forced or deleting `git push`, `mv`, `cp`, `rm`, `mkdir`, `touch`, a package install, or a Python heredoc that writes a file. Work done inside a subagent is not gated. On Claude Code a session started with `--agent` is still gated.
+
+These never count, however many you make in a row:
+- read-only commands, including redirects to `/dev/null`, `git merge-base` and `git merge-tree`;
+- publishing built work: a plain `git push`, and `gh pr create`, `gh pr edit` and `gh pr merge` (steward-prose-gate still checks the PR text);
+- a redirect or `tee` whose every target is exempt (see below), such as appending a line to a decision log, whatever else the command names;
+- on Claude Code, an `Edit` or `MultiEdit` of at most 10 lines (old and new text counted separately) in a `.md`, `.markdown`, `.txt`, `.html` or `.htm` file.
+
+On Claude Code a SendMessage call resets the count, like an Agent call.
 
 The gate fails open: if the hook errors or `python3` is missing, the edit goes through. The hooks call `python3`; on Windows you need a `python3` launcher on PATH.
 
@@ -133,14 +141,14 @@ The file is read on every call, so a change applies right away. If the file does
 
 ### Files the gate never counts
 
-Some edits are exempt, such as `CLAUDE.md`, `AGENTS.md`, memory folders, `/tmp`, and the harness's own config directory. On Copilot only parts of `~/.copilot` are exempt (settings, agents, skills, hooks, session state and the `steward-*` folders), because Copilot app chats run inside it. To add your own, list one glob per line in `<config>/steward-delegation/allowlist`:
+Some edits are exempt, such as `CLAUDE.md`, `AGENTS.md`, memory folders, files named like `*decisions*.md`, `/tmp`, `$TMPDIR`, `/dev/null`, and the harness's own config directory. On Copilot only parts of `~/.copilot` are exempt (settings, agents, skills, hooks, session state and the `steward-*` folders), because Copilot app chats run inside it. To add your own, list one glob per line in `<config>/steward-delegation/allowlist`:
 
 ```
 /home/me/notes/**
 **/scratch/*.md
 ```
 
-A shell command is exempt only when every path it writes is on the list.
+A shell command is exempt only when every path it writes is on the list. For a redirect or `tee`, that means every target; a relative target is read against the session's directory, or against a `cd` joined to the write by `&&` (after any other `cd` it counts), and a target such as `$OUT` or `$(mktemp)` still counts. A command that also runs another write, such as `rm` or `git commit`, needs every path it names on the list.
 
 ## Pi
 
