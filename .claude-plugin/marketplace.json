@@ -7,6 +7,11 @@
   "description": "Software Design for the Next Generation. Plugins from Engen Inc. for Claude Code, GitHub Copilot, Codex and pi: plain-language writing, a prose gate, subagent delegation and multi-session orchestration.",
   "plugins": [
     {
+      "name": "etch",
+      "description": "Audience-aware architecture and codebase diagrams as an MCP server plus a skill. etch generates technical diagrams with image models \u2014 Google Gemini Nano Banana 2.1 (default), the ultra-fast Nano Banana 2 Lite for multi-option variants, Nano Banana Pro, and Microsoft MAI-Image-2.7 \u2014 through async MCP jobs (start_diagram_job, start_variant_job, check_job_status), with reference-image conditioning to refine a draft into a final and a variants -> pick -> refine workflow. The bundled etch skill infers the target audience (architect, developer, PM, end user, executive, ops/SRE), picks the canvas, and steers the model with curated audience prose.",
+      "source": "./plugins/etch"
+    },
+    {
       "name": "hatch",
       "description": "Stack-agnostic, ad-hoc orchestration framework. hatch synthesizes a binder of work items (hatch-plan) and delivers it in parallel waves onto a per-binder integration branch (hatch-deliver), building each item in an isolated git worktree (hatch-build) and verifying it against its own acceptance check \u2014 behavioral (hatch-verify) or visual (hatch-validate). Works across stacks (frontend, backend, CLI, data, IaC, \u2026) while keeping deep frontend support: component/icon/token mapping, DTCG conformance, and a design-validation loop.",
       "source": "./plugins/hatch"

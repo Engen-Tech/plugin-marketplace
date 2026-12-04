@@ -5,6 +5,18 @@
   },
   "plugins": [
     {
+      "name": "etch",
+      "source": {
+        "source": "local",
+        "path": "./plugins/etch"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "hatch",
       "source": {
         "source": "local",
