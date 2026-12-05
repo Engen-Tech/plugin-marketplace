@@ -8,11 +8,11 @@
     "pi": {}
   },
   "hatch": {
-    "version": "2.48.2",
+    "version": "2.48.3",
     "source": "https://github.com/Engen-Tech/hatch",
-    "tag": "v2.48.2",
-    "commit": "e1b0802151e1d2d6a344c1006d8fe41aebf5b3fd",
-    "tree": "99dafdfa2bda9d84fba96e0abb7c2fd45febb4e0",
+    "tag": "v2.48.3",
+    "commit": "3df45d0e4840fd9d0463b9be5cf5b4fdb806fb43",
+    "tree": "1396b5d0e246f2ac603db3aa21c181513ad700bd",
     "pi": {
       "extensions": [
         "extensions/pi/index.ts"
