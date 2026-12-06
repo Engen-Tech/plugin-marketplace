@@ -16,14 +16,17 @@ writers are confined:
   doc-gardner  — its prose-doc surface: `README*`, `AGENTS.md`, `CLAUDE.md`,
                  `ARCHITECTURE*` (basename-anchored), anything under a `docs/`
                  segment, other top-level `*.md` (top-level judged against the
-                 payload `cwd`), plus exactly `.gitignore` — its one non-doc
+                 payload `cwd`, or against the worktree top level that holds the
+                 target), plus exactly `.gitignore` — its one non-doc
                  exception (the superpowers-salvage ignore line). Never `.hatch/`.
 
 On Write/Edit/MultiEdit/NotebookEdit every writer target (`tool_input.file_path`,
 `tool_input.notebook_path`) must resolve inside both the payload's working directory
-and the writer's surface. Existing symlinks and parent directories are resolved
-before classification, including for new files. A missing working directory or
-unverifiable target is denied.
+— or the top level of a worktree of its repository, per `git worktree list
+--porcelain`, since hatch keeps worktrees in a sibling folder — and the writer's
+surface, judged relative to that directory. Existing symlinks and parent directories
+are resolved before classification, including for new files. A missing working
+directory, an unverifiable target, or a failed worktree lookup is denied.
 
 On Bash the command string is statically parsed for high-confidence file-write and
 delete operations — output redirections (`>`, `>>`, `>|`, `&>`), `tee`, `sed`/`perl`/
@@ -258,13 +261,23 @@ def _allowed(conf: dict, path: str, cwd: object) -> bool:
     # Judge the object the OS will open, including symlinked parent directories.
     # realpath resolves existing ancestors of a not-yet-created destination too.
     # This is a pre-operation check, not protection against a concurrent link swap.
+    # A target outside the working directory is judged against the top level of the
+    # deepest worktree of cwd's repository that holds it: hatch keeps worktrees in a sibling
+    # folder while the orchestrating session's cwd stays the main checkout. When git
+    # fails or times out, only the working directory itself is a root (fail closed).
     if not isinstance(cwd, str) or not cwd or not path:
         return False
     try:
         root = os.path.realpath(cwd)
         target = os.path.realpath(path if _isabs(path) else os.path.join(root, path))
-        if os.path.commonpath((root, target)) != root:
-            return False
+        if _path_key(os.path.commonpath((root, target))) != _path_key(root):
+            # The deepest holding root wins: a worktree nested inside another
+            # is judged against its own top level.
+            root = max((r for r in _reviewer_roots(cwd)[1:]
+                        if _path_key(os.path.commonpath((r, target))) == _path_key(r)),
+                       key=lambda r: len(_path_key(r)), default=None)
+            if root is None:
+                return False
         p = os.path.relpath(target, root).replace(os.sep, "/")
     except (OSError, ValueError):
         return False
@@ -734,7 +747,8 @@ def _path_key(path: str, pathmod=os.path) -> str:
 def _reviewer_roots(cwd: object) -> list[str]:
     """Where a reviewer's `git -C` may point: the working directory itself and the top
     level of every worktree of its repository — never a directory below one, which may
-    be a different repository nested inside with its own config."""
+    be a different repository nested inside with its own config. A confined writer's
+    target outside the working directory is judged against these same roots."""
     if not isinstance(cwd, str) or not cwd:
         return []
     roots = [os.path.realpath(cwd)]
