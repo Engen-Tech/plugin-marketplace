@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "etch": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/TejGandham/etch@8affd78ebc453187fbce5ad7424c0d3daac0d3ac", "etch"],
+      "env_vars": [
+        "GOOGLE_API_KEY",
+        "MAI_TRANSPORT",
+        "MAI_API_KEY",
+        "MAI_ENDPOINT",
+        "MAI_DEPLOYMENT",
+        "OPENROUTER_API_KEY",
+        "OPENROUTER_URL",
+        "MAI_OPENROUTER_MODEL"
+      ]
+    }
+  }
+}

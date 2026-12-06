@@ -38,14 +38,32 @@ It runs as an MCP server, so it plugs into any MCP-aware agent. Generation runs 
 
 ## Quick start
 
-**Claude Code**: install the plugin — it registers the MCP server and the audience-aware skill in one step:
+etch installs from the Engen-Tech plugin marketplace. Every harness needs [uv](https://docs.astral.sh/uv/) on the PATH and `GOOGLE_API_KEY` set in the environment the harness starts from.
+
+If you installed `etch@etch` from this repo before, uninstall it first. That catalog is retired.
+
+**Claude Code** ([details](docs/how-to/claude-code.md)):
 
 ```bash
-/plugin marketplace add https://github.com/TejGandham/etch.git
-/plugin install etch@etch
+claude plugin marketplace add https://github.com/Engen-Tech/plugin-marketplace.git
+claude plugin install etch@engen-tech --scope user
 ```
 
-**Codex CLI**: install the skill from the same repo marketplace and add one `[mcp_servers.etch]` entry to `config.toml` — see [docs/how-to/codex.md](docs/how-to/codex.md).
+**Codex CLI** ([details](docs/how-to/codex.md)). The plugin brings the MCP server; no `config.toml` entry is needed:
+
+```bash
+codex plugin marketplace add Engen-Tech/plugin-marketplace
+codex plugin add etch@engen-tech
+```
+
+**GitHub Copilot CLI**:
+
+```bash
+copilot plugin marketplace add Engen-Tech/plugin-marketplace
+copilot plugin install etch@engen-tech
+```
+
+**pi** ([details](docs/how-to/pi.md)). `pi install git:github.com/Engen-Tech/plugin-marketplace` gives you the skill. Add the MCP server to `~/.pi/agent/mcp.json` as the pi how-to shows.
 
 **Any other MCP client**: add etch to your MCP config (Claude Desktop's `claude_desktop_config.json`, or equivalent):
 
@@ -73,7 +91,7 @@ Generation is async to stay within MCP client tool-call timeouts:
 - `start_variant_job(descriptions, aspect_ratio="16:9", resolution="1K", output_dir=None, audience=None, model="gemini-3.1-flash-lite-image", thinking_level=None)` — takes 1–5 descriptions, each a distinct composition of the same diagram, and generates one image per description, concurrently, under a single `job_id`. Defaults to Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`) at 1K so a whole set of candidates generates quickly and cheaply; see [Variants: pick one, refine it](#variants-pick-one-refine-it). The `audience` wrap applies to each description.
 - `check_job_status(job_id)` — poll every ~10s. Single-image jobs return `queued (Xs)`, `generating (Xs)`, `complete (Xs) — saved to <path>`, or `failed (Xs): <reason>`. Variant jobs return `generating (Xs elapsed, k/n complete)` while running, then `complete (Xs) — k/n variants saved` followed by one `variant <i>: <path>` line per saved image, in input order. If some variants fail, the job still completes with the ones that saved; only zero successes marks it `failed`.
 
-`aspect_ratio` ∈ `{1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 4:5, 5:4, 21:9}` (`gemini-nano-banana-2.1` and `gemini-3.1-flash-lite-image` also accept `4:1, 1:4, 8:1, 1:8`). `resolution` ∈ `{1K, 2K, 4K}`, plus `512px` on `gemini-nano-banana-2.1` (`gemini-3.1-flash-lite-image` is `1K` only; `mai-image-2.7` supports `1K` and `2K` across 7 ratios). The PNGs are written to `output_dir` (default cwd); the server and client must share a filesystem. Unsupported combos are rejected up front, not silently downscaled.
+`aspect_ratio` ∈ `{1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 4:5, 5:4, 21:9}` (`gemini-nano-banana-2.1` and `gemini-3.1-flash-lite-image` also accept `4:1, 1:4, 8:1, 1:8`). `resolution` ∈ `{1K, 2K, 4K}`, plus `512px` on `gemini-nano-banana-2.1` (`gemini-3.1-flash-lite-image` is `1K` only; `mai-image-2.7` supports `1K` and `2K` across 7 ratios). The PNGs are written to `output_dir`. Pass it every time: the default is the server's working directory, which is not always your folder. The bundled skill does this for you. The server and client must share a filesystem. Unsupported combos are rejected up front, not silently downscaled.
 
 ## Models
 
@@ -115,9 +133,9 @@ Since every run is a fresh roll, you can't shop for a good composition by re-run
 
 Passing the picked PNG via `reference_images` carries the chosen composition forward so you don't lose the layout when moving to the higher-capability final model.
 
-## Audience-aware mode (Claude Code & Codex)
+## Audience-aware mode
 
-The bundled skill at `skills/etch/SKILL.md` picks the audience from context — when you ask for a "diagram of the auth service for the runbook" or "an exec slide of the system", it infers the audience and shapes the prompt for you. It installs with the plugin on both Claude Code and Codex CLI ([docs/how-to/](docs/how-to/)); on Codex a repo checkout also auto-discovers it from the committed `.agents/skills/` mirror. Without the skill, pass `audience` to `start_diagram_job` directly.
+The bundled skill at `skills/etch/SKILL.md` picks the audience from context — when you ask for a "diagram of the auth service for the runbook" or "an exec slide of the system", it infers the audience and shapes the prompt for you. It installs with the plugin on Claude Code, Codex, Copilot and pi ([docs/how-to/](docs/how-to/)); Codex started inside an etch checkout also finds it in the committed `.agents/skills/` mirror. Without the skill, pass `audience` to `start_diagram_job` directly.
 
 The MCP itself is audience-agnostic; the skill carries the per-audience guidance, so different clients (or future skills) can call the MCP without buying into this audience model.
 

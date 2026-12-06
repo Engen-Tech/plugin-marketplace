@@ -1,11 +1,15 @@
 {
   "etch": {
-    "version": "0.3.1",
+    "version": "0.3.2",
     "source": "https://github.com/TejGandham/etch",
-    "tag": "etch--v0.3.1",
-    "commit": "0869c851823da5e2fa7d741ca58486a750deed13",
-    "tree": "771025e4dcec446f8fb2f0797bb03877b0f17989",
-    "pi": {}
+    "tag": "etch--v0.3.2",
+    "commit": "8affd78ebc453187fbce5ad7424c0d3daac0d3ac",
+    "tree": "d40854beefc6b8ab12017964619889e879ada60f",
+    "pi": {
+      "skills": [
+        "skills"
+      ]
+    }
   },
   "hatch": {
     "version": "2.48.3",

@@ -1,6 +1,6 @@
 [project]
 name = "etch"
-version = "0.3.1"
+version = "0.3.2"
 description = "Diagram generation for codebases using Nano Banana Pro"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -17,6 +17,7 @@
       "./plugins/steward-prose-gate/pi/extensions/steward-prose-gate/index.ts"
     ],
     "skills": [
+      "./plugins/etch/skills",
       "./plugins/plainlanguage/skills",
       "./plugins/steward-delegation/pi/skills"
     ],

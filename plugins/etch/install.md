@@ -2,12 +2,14 @@
 
 The short version: **point your agent at this repo and it'll handle the rest.**
 
-## Claude Code or Codex CLI? Install the plugin instead
+## Claude Code, Codex, Copilot or pi? Install the plugin instead
 
-If your agent is Claude Code or Codex CLI, skip the manual MCP config below — etch ships as a plugin for both, and the plugin carries the skill:
+etch ships as a plugin in the Engen-Tech plugin marketplace. The plugin carries the skill, and on Claude Code, Codex and Copilot it also starts the MCP server. If you installed `etch@etch` from this repo before, uninstall it first; that catalog is retired.
 
-- **Claude Code**: `/plugin marketplace add https://github.com/TejGandham/etch.git` then `/plugin install etch@etch`. The MCP server registers automatically. See [docs/how-to/claude-code.md](docs/how-to/claude-code.md).
-- **Codex CLI**: install the skill from the repo marketplace and add one `[mcp_servers.etch]` entry to `config.toml`. See [docs/how-to/codex.md](docs/how-to/codex.md).
+- **Claude Code**: `claude plugin marketplace add https://github.com/Engen-Tech/plugin-marketplace.git`, then `claude plugin install etch@engen-tech --scope user`. See [docs/how-to/claude-code.md](docs/how-to/claude-code.md).
+- **Codex CLI**: `codex plugin marketplace add Engen-Tech/plugin-marketplace`, then `codex plugin add etch@engen-tech`. `GOOGLE_API_KEY` must be in Codex's environment. See [docs/how-to/codex.md](docs/how-to/codex.md).
+- **GitHub Copilot CLI**: `copilot plugin marketplace add Engen-Tech/plugin-marketplace`, then `copilot plugin install etch@engen-tech`.
+- **pi**: `pi install git:github.com/Engen-Tech/plugin-marketplace` gives the skill; add the MCP server to `~/.pi/agent/mcp.json`. See [docs/how-to/pi.md](docs/how-to/pi.md).
 
 Everything below is for other MCP clients (Claude Desktop, etc.) or for wiring the server by hand.
 
@@ -124,7 +126,7 @@ Ask your agent: *"etch a diagram of three boxes connected by arrows."* If etch i
 
 ## Skill (optional but recommended)
 
-The `etch` skill at `skills/etch/SKILL.md` adds audience-aware diagram generation — optional, but recommended if you want diagrams tailored to specific personas (architect, exec, end user, runbook reader, etc.) without rewriting the prompt each time. If your agent has a skills directory, point it at `skills/etch/` (or symlink it in). The skill activates on requests like *"diagram of the auth service for a runbook"* and chooses the right audience prose automatically.
+The `etch` skill at `skills/etch/SKILL.md` adds audience-aware diagram generation — optional, but recommended if you want diagrams tailored to specific personas (architect, exec, end user, runbook reader, etc.) without rewriting the prompt each time. If your agent has a skills directory, point it at `skills/etch/` (or symlink it in). The skill always passes `output_dir` (your current folder) so the PNGs land with you. The skill activates on requests like *"diagram of the auth service for a runbook"* and chooses the right audience prose automatically.
 
 ## Troubleshooting
 

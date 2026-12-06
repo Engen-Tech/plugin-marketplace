@@ -227,6 +227,8 @@ The etch MCP exposes three tools:
 
 Pass the full audience prose block (chosen house-style register verbatim + anchor verbatim, or your on-the-fly block) as the `audience` argument. Keep the user's core content intact in `description` — when enriching layout clarity, follow the prompt-crafting checklist below without dropping any user-supplied component or label. Pass the inferred (or user-specified) `aspect_ratio`, `resolution`, and `thinking_level`.
 
+Always pass `output_dir` to `start_diagram_job` and `start_variant_job`: the absolute path of the user's current working directory, unless the user names another folder. Do not rely on the default. The server's own working directory is not always the user's folder, so without `output_dir` the PNGs can land somewhere the user does not expect.
+
 ### Prompt-crafting tips for crisp, detailed diagrams
 
 - **Quote exact required labels:** Enclose literal component names, titles, routes, and badges in `"double quotes"` inside the description when precision matters — Nano Banana models render quoted strings with high spelling accuracy.
