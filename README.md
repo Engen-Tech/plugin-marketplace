@@ -1,88 +1,142 @@
-<p align="center"><img src="assets/banner.png" alt="Engen Inc. plugin marketplace" width="100%"></p>
+<p align="center"><img src="assets/banner.png" alt="Engen Inc. Plugin Marketplace" width="100%"></p>
 
-# Engen Inc. plugin marketplace
+# Engen Inc. Plugin Marketplace
 
-Plugins from Engen Inc. for Claude Code, GitHub Copilot, Codex and pi, published as one marketplace named `engen-tech`. Claude Code and Copilot read `.claude-plugin/marketplace.json`, Codex reads `.agents/plugins/marketplace.json`, and pi installs the whole repo as a package through `package.json`.
+**Software Design for the Next Generation**
 
-Releases arrive only as `release: <plugin> <version>` commits, pushed by the pipeline of the product repo that owns the plugin. Nobody edits `plugins/`, the catalogs, `package.json` or `plugins.lock.json` by hand: every release checks the whole tree and fails on a hand edit. [docs/design.md](docs/design.md) describes the release pipeline.
+This repository is the official plugin marketplace (`engen-tech`) from [Engen Inc.](https://engen.tech). It distributes seven plugins for Claude Code, GitHub Copilot, Codex, and pi that cover worktree delivery, subagent delegation, multi-session orchestration, plain-language writing, architecture diagrams, and session observability.
 
-## Plugins
+Add the marketplace once in your coding tool, then install only the plugins your team needs. Using these plugins requires a paid license agreement with Engen Inc., except for `stackwell`, which is licensed under the MIT License (see [Licensing](#licensing)).
 
-| Plugin | What it does | Harnesses |
-|-|-|-|
-| `plainlanguage` | Writing skill: a pass that removes the marks of generated text, plain-language rules, and the ASD-STE100 register for procedures. Released from the Forgejo repo common-skills. | Claude Code, Copilot, Codex, pi |
-| `steward-prose-gate` | Blocks a reply or a `gh pr create`/`edit` body that reads like AI-generated text and asks for a plain-language revision. | Claude Code, Copilot, Codex, pi |
-| `steward-delegation` | The delegation edict: pinned subagent profiles chosen by task complexity, and a gate that denies a second direct edit on the main thread. | Claude Code, Copilot, Codex, pi |
-| `steward-orchestration` | Primary and secondary session roles for work that spans several sessions, with a shared registry of who directs whom. | Claude Code only |
+## Plugin catalog
 
-## Install
+| Plugin | What it does | Supported tools | License |
+|-|-|-|-|
+| [`hatch`](plugins/hatch/README.md) | Turns a task into a plan of work items, builds each item in an isolated git worktree, verifies each item against its acceptance check, and merges approved work onto an integration branch for human review. Never pushes or opens pull requests. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
+| [`steward-delegation`](plugins/steward-delegation/README.md) | Routes tasks to seven pinned subagent profiles by complexity and denies consecutive direct edits on the main thread until a subagent runs (edit gate applies on Claude Code, Copilot, and pi). | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
+| [`steward-orchestration`](plugins/steward-orchestration/README.md) | Coordinates primary and secondary roles across multiple Claude Code sessions working on one initiative, backed by a shared registry. | Claude Code | Proprietary |
+| [`steward-prose-gate`](plugins/steward-prose-gate/README.md) | Blocks agent replies and `gh pr create`/`gh pr edit` pull request bodies that read like AI-generated text or contain banned phrases, and asks for a plain-language revision. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
+| [`plainlanguage`](plugins/plainlanguage/skills/plainlanguage/SKILL.md) | Plain-language writing and editing skill for prose readers must act on, plus the ASD-STE100 controlled register for procedures and runbooks. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
+| [`etch`](plugins/etch/README.md) | Generates audience-aware architecture and codebase diagrams (PNG) through an async MCP server and skill, using Google Gemini image models or Microsoft MAI-Image-2.7. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
+| [`stackwell`](plugins/stackwell/README.md) | Adds a right-side status pane to Claude Code showing context use, rate-limit quota, steward initiatives, hatch binders, touched folders, active subagents, and session cost. Observes only and never hooks tool calls. | Claude Code | MIT |
 
-Install only the plugins in your set (see [Plugin sets](#plugin-sets)).
+## Recommended plugin sets
 
-```
-# Claude Code (each CLAUDE_CONFIG_DIR profile)
+Install only the plugins that match your workflow.
+
+| If you want | Install |
+|-|-|
+| Plain-language writing and prose checks | `plainlanguage`, `steward-prose-gate` |
+| Subagent delegation | `plainlanguage`, `steward-delegation` (add `steward-prose-gate` to enforce plain prose on replies and pull requests) |
+| Multi-session orchestration (Claude Code) | `plainlanguage`, `steward-delegation`, `steward-prose-gate`, `steward-orchestration` |
+| Parallel worktree delivery | `hatch` |
+| Architecture and codebase diagrams | `etch` |
+| Live Claude Code status pane | `stackwell` (displays `steward-orchestration` and `hatch` status automatically when present) |
+
+### Companion plugins
+
+No plugin declares automatic package dependencies, so install companion plugins yourself:
+
+- `steward-delegation` and `steward-prose-gate` refer to `plainlanguage`, but both work without it.
+- `steward-orchestration` relies on `steward-delegation` and notifies you once if it is missing.
+- The `steward-delegation` writer agent preloads `plainlanguage`. On Claude Code, the agent receives the full skill text. On pi (`pi-subagents` 0.31.0 and later), it receives the skill name, description, and path, and reads the file itself.
+
+## How to install
+
+Follow the instructions for your coding tool.
+
+### Claude Code
+
+Run these commands for each `CLAUDE_CONFIG_DIR` profile. Install only the plugins you need.
+
+```bash
 claude plugin marketplace add https://github.com/Engen-Tech/plugin-marketplace.git
+claude plugin install hatch@engen-tech --scope user
 claude plugin install plainlanguage@engen-tech --scope user
 claude plugin install steward-prose-gate@engen-tech --scope user
 claude plugin install steward-delegation@engen-tech --scope user
 claude plugin install steward-orchestration@engen-tech --scope user
-# GitHub Copilot (close running sessions first)
+claude plugin install etch@engen-tech --scope user
+claude plugin install stackwell@engen-tech --scope user
+```
+
+- **Use the HTTPS URL.** An SSH clone breaks `claude plugin update`.
+- **Prerequisites for `hatch`:** git 2.23 or newer, [uv](https://docs.astral.sh/uv/), and Python 3.11 or newer (`python3` on `PATH`).
+- **Prerequisites for `etch`:** `uv` on `PATH` and `GOOGLE_API_KEY` set in your environment (or MAI/OpenRouter credentials; see [plugins/etch/install.md](plugins/etch/install.md)).
+
+### GitHub Copilot
+
+Close all running Copilot sessions before installing.
+
+```bash
 copilot plugin marketplace add Engen-Tech/plugin-marketplace
+copilot plugin install hatch@engen-tech
 copilot plugin install plainlanguage@engen-tech
 copilot plugin install steward-prose-gate@engen-tech
 copilot plugin install steward-delegation@engen-tech
-# Codex (then trust each plugin's hooks once with /hooks)
+copilot plugin install etch@engen-tech
+```
+
+- **Do not install unsupported plugins.** Copilot reads the same `.claude-plugin/marketplace.json` catalog as Claude Code, so it also lists `stackwell` and `steward-orchestration`. Neither runs on Copilot.
+- **Prerequisites for `hatch`:** git 2.23 or newer, `uv`, and Python 3.11 or newer (`python3` on `PATH`).
+- **Prerequisites for `etch`:** `uv` on `PATH` and `GOOGLE_API_KEY` set in your environment (or MAI/OpenRouter credentials; see [plugins/etch/install.md](plugins/etch/install.md)).
+
+### Codex
+
+```bash
 codex plugin marketplace add Engen-Tech/plugin-marketplace
+codex plugin add hatch@engen-tech
 codex plugin add plainlanguage@engen-tech
 codex plugin add steward-prose-gate@engen-tech
 codex plugin add steward-delegation@engen-tech
-# pi
+codex plugin add etch@engen-tech
+```
+
+- **Trust plugin hooks after installing or updating.** Open `/hooks` once and approve each plugin's hooks. `codex exec` silently skips hooks from untrusted plugins.
+- **Prerequisites for `hatch`:** git 2.23 or newer, `uv`, and Python 3.11 or newer (`python3` on `PATH`).
+- **Prerequisites for `etch`:** `uv` on `PATH` and `GOOGLE_API_KEY` set in the environment you start Codex from (or MAI/OpenRouter credentials). The plugin bundles both the skill and the MCP server; see [plugins/etch/docs/how-to/codex.md](plugins/etch/docs/how-to/codex.md).
+
+### pi
+
+```bash
 pi install npm:pi-subagents
 pi install git:github.com/Engen-Tech/plugin-marketplace
 ```
 
-Use the HTTPS URL for Claude Code. An SSH clone breaks `claude plugin update`.
+`pi install` installs the full pi package (`etch` skill, `hatch`, `plainlanguage`, `steward-delegation`, and `steward-prose-gate`).
 
-## Plugin sets
+- **Additional step for `etch`:** pi packages cannot register MCP servers automatically. Add the `etch` server entry to `~/.pi/agent/mcp.json` by following [plugins/etch/docs/how-to/pi.md](plugins/etch/docs/how-to/pi.md).
+- **Prerequisites for `hatch`:** git 2.23 or newer, `uv`, Python 3.11 or newer, and Node `>=22.19.0`. Its tools and skills activate only in projects you have trusted.
+- **Remove manual `plainlanguage` copies.** pi keeps the first skill it finds with a given name and reads `~/.agents/skills` before packages. A manual `plainlanguage` copy in `~/.agents/skills` hides the marketplace plugin without warning. Delete the old copy to use the plugin.
+- **Load only part of the package.** Replace the package entry in your pi settings with one of these filters:
 
-| You want | Install |
-|-|-|
-| Plain prose | plainlanguage, steward-prose-gate |
-| Delegation | plainlanguage, steward-delegation; add steward-prose-gate to enforce the prose half of the edict |
-| Orchestration (Claude Code) | all four |
-
-## Notes per harness
-
-**Codex.** Open `/hooks` once and trust the hooks of each plugin you installed. `codex exec` skips the hooks of an untrusted plugin and does not tell you.
-
-**Copilot.** Copilot reads the same catalog as Claude Code, so it lists `steward-orchestration`. That plugin works on Claude Code only; do not install it on Copilot.
-
-**pi.** `pi install` adds the whole package. To load only part of it, replace the package entry in your pi settings with one of these filters (both checked live on 2026-10-25):
-
-- Prose gate only:
+  Prose gate only:
 
   ```json
   {"source": "git:github.com/Engen-Tech/plugin-marketplace", "extensions": ["plugins/steward-prose-gate/pi/extensions/steward-prose-gate/index.ts"], "skills": []}
   ```
 
-- Everything except plainlanguage (the `/**` is required):
+  All extensions with `steward-delegation` skills only, excluding `plainlanguage` and `etch` (keep the trailing `/**`):
 
   ```json
   {"source": "git:github.com/Engen-Tech/plugin-marketplace", "skills": ["plugins/steward-delegation/pi/skills/**"]}
   ```
 
-pi keeps the first skill it finds with a given name, and it reads `~/.agents/skills` before packages. So a plainlanguage copy you deployed there by hand hides the marketplace copy, with no warning. Delete the old copy to use the plugin.
+## Upgrading from earlier releases
 
-**Skill preload.** The steward-delegation writer agent preloads plainlanguage. On Claude Code the agent gets the full text of the skill. On pi (pi-subagents 0.31.0 and later) it gets the skill's name, description and path, and reads the file itself.
+- **From `steward` 0.14.2:** Follow the per-tool migration steps in the [steward README](https://github.com/TejGandham/steward#readme).
+- **From standalone `etch`:** Uninstall `etch@etch` or `etch@etch-local` (and remove any manual `[mcp_servers.etch]` entry from `~/.codex/config.toml`) before installing `etch@engen-tech`. Leaving both installed loads duplicate components that conflict.
 
-## Soft dependencies
+## Licensing
 
-The steward-delegation edict and the prose-gate block messages name the plainlanguage skill. Both work without it. steward-orchestration tells you once when steward-delegation is missing.
+All plugins in this marketplace except `stackwell` are proprietary software owned by Engen Inc. This repository is published for viewing only and grants no license to use, copy, modify, or distribute the software. See [LICENSE](LICENSE).
 
-## Coming from steward 0.14.2
+A paid license agreement with Engen Inc. overrides [LICENSE](LICENSE) and governs your use. To request a license, contact Engen Inc. at `inquiries [at] engen [dot] tech` or visit [engen.tech](https://engen.tech).
 
-The steward README has the migration steps for each harness: <https://github.com/TejGandham/steward#readme>.
+**Open-source exception:** `stackwell` is licensed under the MIT License; see [plugins/stackwell/LICENSE](plugins/stackwell/LICENSE).
 
-## License
+## Release process
 
-Engen Inc. proprietary license; see [LICENSE](LICENSE). A paid license agreement with Engen Inc. overrides it.
+Engen Inc. publishes each plugin automatically from its product repository as a `release: <plugin> <version>` commit. Claude Code and GitHub Copilot read `.claude-plugin/marketplace.json`, Codex reads `.agents/plugins/marketplace.json`, and pi installs the repository through `package.json`.
+
+Do not edit `plugins/`, the marketplace catalogs, `package.json`, or `plugins.lock.json` by hand. Every release validates the entire tree and fails if manual edits exist. See [docs/design.md](docs/design.md) for pipeline details.
