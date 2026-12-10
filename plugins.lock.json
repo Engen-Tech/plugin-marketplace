@@ -62,11 +62,11 @@
     }
   },
   "steward-orchestration": {
-    "version": "1.0.2",
+    "version": "1.0.3",
     "source": "https://github.com/TejGandham/steward",
-    "tag": "steward-orchestration--v1.0.2",
-    "commit": "d526f56702ed15987ace2d6dcc7878b9889c3311",
-    "tree": "46933e5c414a57a8f591784c731f63026228f6b9",
+    "tag": "steward-orchestration--v1.0.3",
+    "commit": "fc9a5644dbbb9fa01279d8c745a3aca2825c2e6b",
+    "tree": "4f735dc755e79b31e849aa6c5d34ecd8bb3b10e9",
     "pi": {}
   },
   "steward-prose-gate": {
