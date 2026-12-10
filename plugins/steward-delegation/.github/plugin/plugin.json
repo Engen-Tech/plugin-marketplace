@@ -1,7 +1,7 @@
 {
   "name": "steward-delegation",
-  "version": "1.0.5",
-  "description": "Delegation edict for GitHub Copilot: seven pinned subagent profiles chosen by task complexity, and a gate that denies a second direct edit on the main thread.",
+  "version": "1.1.0",
+  "description": "Delegation edict for GitHub Copilot: when delegating pays, seven pinned subagent profiles chosen by task complexity, and a gate that checks long runs of direct edits on the main thread.",
   "author": {
     "name": "Engen Inc.",
     "url": "https://engen.tech"

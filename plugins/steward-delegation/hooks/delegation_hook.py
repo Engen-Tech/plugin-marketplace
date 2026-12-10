@@ -6,9 +6,9 @@ from stdin and prints at most one JSON object to stdout. Stdlib only,
 python3.9+.
 
 Harness `claude` has three modes: session-start injects the delegating
-skill, gate counts direct edits on the main thread and denies (or warns
-about) the second one in a row, and delegated resets that count when a
-subagent runs.
+skill, gate counts direct edits on the main thread and, past a run of
+DIRECT_EDIT_LIMIT in a row, denies them (hard) or reminds about them
+(soft), and delegated resets that count when a subagent runs.
 
 Harness `copilot` has the same three modes. session-start also records
 the main session, and gate and delegated act only for a recorded main
@@ -206,7 +206,9 @@ def _is_copilot_main_session(env, session_id):
 
 
 _COPILOT_FALLBACK_EDICT = (
-    "Every non-trivial task runs in a steward subagent. Dispatch it with "
+    "Delegate to a steward subagent when it pays: a large, independent "
+    "piece of work goes to a subagent; work you can finish in a handful of "
+    "tool calls stays on the main thread. Dispatch it with "
     "the task tool, agent_type steward-delegation:<profile>, and pass model "
     "and reasoning_effort. Write for the operator in plain language.\n"
     "STEWARD WARNING: the steward delegating skill file was missing at "
@@ -1200,10 +1202,15 @@ def _reset_counter(state_dir, session_id):
 
 
 # ---------------------------------------------------------------------------
-# gate: runtime mode (file first, then env, then default hard)
+# gate: runtime mode (file first, then env, then default soft)
 # ---------------------------------------------------------------------------
 
 _VALID_MODES = ("off", "soft", "hard")
+
+# Direct edits in a row on the main thread that pass silently in every
+# mode. Past it, hard mode denies each edit and soft mode reminds once per
+# DIRECT_EDIT_LIMIT edits, until a subagent call resets the count.
+DIRECT_EDIT_LIMIT = 10
 
 
 def _gate_mode_path(config_dir):
@@ -1229,43 +1236,58 @@ def get_gate_mode(env, harness="claude"):
     env_mode = (env.get("STEWARD_DELEGATION_GATE") or "").strip().lower()
     if env_mode in _VALID_MODES:
         return env_mode
-    return "hard"
+    return "soft"
 
 
-def gate_message(count, config_dir, harness="claude"):
+# Per harness: how to delegate, and the profiles for code and for rote edits.
+_GATE_DELEGATE_HOW = {
+    "claude": ("delegate them (steward-delegation:coder-opus-medium for code, "
+               "steward-delegation:mechanic-haiku-medium for bulk rote edits)"),
+    "copilot": ("delegate them with the task tool (agent_type "
+                "steward-delegation:coder for code, steward-delegation:mechanic "
+                "for bulk rote edits)"),
+    "pi": ("delegate them with the subagent tool (agent steward.coder for "
+           "code, steward.mechanic for bulk rote edits)"),
+}
+
+_GATE_CLAUDE_RELOAD = (
+    " If those profiles are not in your agent list, the plugin was switched "
+    "on mid-session: ask the operator to run /reload-plugins, or use "
+    "general-purpose."
+)
+
+
+def gate_message(count, config_dir, harness="claude", mode="hard"):
     # The pi extension matches the "steward delegation gate" prefix.
-    if harness == "copilot":
-        return (
-            "steward delegation gate: this is direct edit #{n} on the main "
-            "thread with no subagent call in between. The edict says every "
-            "non-trivial task runs in a subagent. Delegate it with the task "
-            "tool (agent_type steward-delegation:coder for code, "
-            "steward-delegation:mechanic for rote edits), or ask the "
-            "operator to set the gate to soft or off by writing that word "
-            "to {gate_path} (takes effect immediately; "
-            "STEWARD_DELEGATION_GATE only applies at next start)."
-        ).format(n=count, gate_path=_gate_mode_path(config_dir))
-    if harness == "pi":
-        return (
-            "steward delegation gate: this is direct edit #{n} on the main "
-            "thread with no subagent call in between. The edict says every "
-            "non-trivial task runs in a subagent. Delegate it with the "
-            "subagent tool (agent steward.coder for code, "
-            "steward.mechanic for rote edits), or ask the operator "
-            "to set the gate to soft or off by writing that word to "
-            "{gate_path} (takes effect immediately; "
-            "STEWARD_DELEGATION_GATE only applies at next start)."
-        ).format(n=count, gate_path=_gate_mode_path(config_dir))
-    return (
-        "steward delegation gate: this is direct edit #{n} on the main "
-        "thread with no subagent call in between. The edict says every "
-        "non-trivial task runs in a subagent "
-        "(steward-delegation:coder-opus-medium for code, "
-        "steward-delegation:mechanic-haiku-medium for rote edits). Delegate "
-        "it, or ask the operator to set the gate to soft or off by writing "
-        "that word to {gate_path} (takes effect immediately; "
-        "STEWARD_DELEGATION_GATE only applies at next start)."
-    ).format(n=count, gate_path=_gate_mode_path(config_dir))
+    how = _GATE_DELEGATE_HOW.get(harness, _GATE_DELEGATE_HOW["claude"])
+    gate_path = _gate_mode_path(config_dir)
+    if mode == "hard":
+        head = (
+            "steward delegation gate: this is direct edit #{n} in a row on "
+            "the main thread with no subagent call in between, and the gate "
+            "is in hard mode with a limit of {limit} direct edits in a row. "
+        )
+        carry_on = (
+            "carry on after asking the operator to set the gate to soft or "
+            "off by writing that word to {gate_path} (takes effect "
+            "immediately; STEWARD_DELEGATION_GATE only applies at next start)."
+        )
+    else:
+        head = (
+            "steward delegation gate: a reminder; the gate is not stopping "
+            "this edit. It is "
+            "direct edit #{n} in a row on the main thread with no subagent "
+            "call in between. "
+        )
+        carry_on = "carry on."
+    body = (
+        "If the work left splits into large independent pieces, {how}; if "
+        "it does not, " + carry_on
+    )
+    if harness == "claude":
+        body += _GATE_CLAUDE_RELOAD
+    return (head + body).format(
+        n=count, limit=DIRECT_EDIT_LIMIT, how=how, gate_path=gate_path)
 
 
 # ---------------------------------------------------------------------------
@@ -1298,10 +1320,14 @@ def cmd_gate(payload, env, harness="claude"):
     if not _non_empty_str(session_id):
         session_id = "unknown"
     count = _bump_counter(get_state_dir(env), session_id)
-    if count <= 1:
+    if count <= DIRECT_EDIT_LIMIT:
+        return None
+    # Soft mode reminds on #11, #21, #31, ...: once per limit's worth of
+    # edits past the limit. Hard mode denies every edit past it.
+    if mode != "hard" and (count - DIRECT_EDIT_LIMIT - 1) % DIRECT_EDIT_LIMIT:
         return None
 
-    msg = gate_message(count, get_config_dir(env, harness), harness)
+    msg = gate_message(count, get_config_dir(env, harness), harness, mode)
     if mode == "hard":
         return json.dumps({
             "hookSpecificOutput": {

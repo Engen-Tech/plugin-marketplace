@@ -237,13 +237,13 @@ function sessionId(ctx: ExtensionContext): string {
 
 const MISSING_SUBAGENTS_WARNING =
 	"STEWARD WARNING: the pi-subagents extension is not loaded, so there is no subagent tool and " +
-	"the edict cannot be followed. Install it with `pi install npm:pi-subagents`. Until then " +
-	"the delegation gate only reminds instead of blocking. Tell the operator before starting " +
-	"non-trivial work.";
+	"the steward profiles cannot run. Install it with `pi install npm:pi-subagents`. Until then " +
+	"all work stays on the main thread and the delegation gate only reminds, even in hard mode. " +
+	"Tell the operator once.";
 
 const SUBAGENT_NOT_ACTIVE_WARNING =
 	"STEWARD WARNING: the pi-subagents extension is installed, but the subagent tool is not available " +
-	"in this session, so the delegation gate only reminds instead of blocking. Tell the operator: " +
+	"in this session, so the delegation gate only reminds, even in hard mode. Tell the operator: " +
 	'setting `"toolActivation": "eager"` in ~/.pi/agent/extensions/subagent/config.json and running ' +
 	"/reload, or starting a new session, makes it available. Restarting pi and resuming this " +
 	"conversation does not, because pi restores the conversation's recorded tools on resume.";

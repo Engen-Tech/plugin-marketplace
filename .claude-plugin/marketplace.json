@@ -28,7 +28,7 @@
     },
     {
       "name": "steward-delegation",
-      "description": "Delegation edict for Claude Code: seven pinned subagent profiles chosen by task complexity, and a gate that denies a second direct edit on the main thread.",
+      "description": "Delegation edict for Claude Code: when delegating pays, seven pinned subagent profiles chosen by task complexity, and a gate that checks long runs of direct edits on the main thread.",
       "source": "./plugins/steward-delegation"
     },
     {

@@ -1,10 +1,10 @@
 # steward-delegation
 
-steward-delegation makes the main agent hand work to subagents instead of doing it all itself. It has three parts:
+steward-delegation helps the main agent hand large, independent pieces of work to subagents and keep small tasks on the main thread. It has three parts:
 
-- **The delegation edict**: rules added to every main session at start. They say which kind of task goes to which subagent, and how to brief it.
+- **The delegation edict**: rules added to every main session at start. They say when handing work to a subagent pays and when the main agent does it itself, which subagent gets which kind of task, and how to brief it.
 - **Seven pinned profiles**: subagents with a fixed model and effort, chosen by how hard the task is. The routing table in `skills/delegating/routing.md` maps tasks to profiles.
-- **The delegation gate**: the main agent may make one direct edit. A second direct edit in a row is denied until a subagent call happens in between.
+- **The delegation gate**: the main agent may make 10 direct edits in a row. Past that, the gate reminds it once every 10 edits (`soft`, the default) or denies each edit until a subagent call happens (`hard`).
 
 It works on Claude Code, GitHub Copilot, Codex and pi.
 
@@ -114,21 +114,21 @@ These never count, however many you make in a row:
 - a redirect or `tee` whose every target is exempt (see below), such as appending a line to a decision log, whatever else the command names;
 - on Claude Code, an `Edit` or `MultiEdit` of at most 10 lines (old and new text counted separately) in a `.md`, `.markdown`, `.txt`, `.html` or `.htm` file.
 
-On Claude Code a SendMessage call resets the count, like an Agent call.
+The first 10 direct edits in a row pass silently in every mode. A subagent call resets the count. On Claude Code a SendMessage call resets it too, like an Agent call.
 
 The gate fails open: if the hook errors or `python3` is missing, the edit goes through. The hooks call `python3`; on Windows you need a `python3` launcher on PATH.
 
 Set the mode by writing `off`, `soft` or `hard` to the file `<config>/steward-delegation/gate`:
 
 ```
-mkdir -p ~/.claude/steward-delegation && echo soft > ~/.claude/steward-delegation/gate
+mkdir -p ~/.claude/steward-delegation && echo hard > ~/.claude/steward-delegation/gate
 ```
 
-- `hard`: denies a second direct edit in a row.
-- `soft`: allows it, with a reminder.
+- `soft`: lets every edit run, and adds a reminder on edit #11 in a row, then on #21, #31 and so on.
+- `hard`: denies every direct edit past the 10th in a row (#11, #12 and so on) until a subagent call resets the count.
 - `off`: turns the gate off.
 
-The file is read on every call, so a change applies right away. If the file does not exist, the environment variable `STEWARD_DELEGATION_GATE` is used; it applies only at the next session start. If that is also unset, the mode is `hard`.
+The file is read on every call, so a change applies right away. If the file does not exist, the environment variable `STEWARD_DELEGATION_GATE` is used; it applies only at the next session start. If that is also unset, the mode is `soft`.
 
 `<config>` depends on the harness:
 
@@ -342,12 +342,12 @@ A sync launch is logged when its result comes back, an async launch when it fini
 
 The delegation gate behaves as described in [The delegation gate](#the-delegation-gate), with these differences:
 - It watches pi's `edit` and `write` tools and write-shaped `bash` commands. A `subagent` call resets it once pi-subagents accepts the launch. A call that fails, or one such as `subagent({ action: "list" })` that starts no work, does not.
-- If pi-subagents is not loaded, or it is loaded but neither `subagent` nor `subagents_enable` is active in the current session, the model has no way to delegate, so the gate reminds instead of blocking. The note it adds says which case applies.
+- If pi-subagents is not loaded, or it is loaded but neither `subagent` nor `subagents_enable` is active in the current session, the model has no way to delegate, so the gate only reminds, even in `hard` mode. The note it adds says which case applies.
 - Edits to `AGENTS.md` and to anything under a `.pi/` directory are exempt, as `CLAUDE.md` and `.claude/` are on Claude Code.
 - The gate mode file is `~/.pi/agent/steward-delegation/gate` (or `$PI_CODING_AGENT_DIR/steward-delegation/gate`):
 
 ```
-mkdir -p ~/.pi/agent/steward-delegation && echo soft > ~/.pi/agent/steward-delegation/gate
+mkdir -p ~/.pi/agent/steward-delegation && echo hard > ~/.pi/agent/steward-delegation/gate
 ```
 
 Some turns start without a prompt from you, for example when a background subagent finishes. Pi builds those turns without the usual system prompt additions, so the extension adds the edict to that turn's messages instead. Nothing extra is saved in the session.
@@ -424,7 +424,7 @@ The delegation gate behaves as described in [The delegation gate](#the-delegatio
 Set the gate mode with:
 
 ```
-mkdir -p ~/.copilot/steward-delegation && echo soft > ~/.copilot/steward-delegation/gate
+mkdir -p ~/.copilot/steward-delegation && echo hard > ~/.copilot/steward-delegation/gate
 ```
 
 ## If you already have these rules in CLAUDE.md

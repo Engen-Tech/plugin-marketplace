@@ -14,7 +14,7 @@ Fable 5.1 is no longer pinned to any profile (2026-10-11); it runs only when the
 
 The 2026-10-03 pricing page lists Sonnet 5.5 at the same $2/$10/$0.20 as Sonnet 5 and now includes Opus 5.5 at $4/$20/$0.20 (its cache reads are priced at 0.05x input). On 2026-09-22 the page said the $2/$10 Sonnet 5 price, originally introductory, had become standard; the planned 2026-09-01 increase to $3/$15 did not happen. Sonnet 5.5 cache reads were halved to $0.10 on 2026-10-07 (anthropic.com/claude-haiku-5-5), so Sonnet and Opus no longer tie on cache reads (Opus $0.20).
 
-Sonnet is 5x cheaper than Fable and 2x cheaper than Opus 5.5; Opus 5.5 is 2.5x cheaper than Fable. Haiku 5.5 is 20x cheaper than Sonnet on input and output and 10x on cache reads below 100K prompt tokens, 4x and 2x above. Cache reads: Sonnet 5.5 $0.10, Opus 5.5 $0.20, Fable 5.1 $0.25. Any correct delegation off the main thread saves tokens.
+Sonnet is 5x cheaper than Fable and 2x cheaper than Opus 5.5; Opus 5.5 is 2.5x cheaper than Fable. Haiku 5.5 is 20x cheaper than Sonnet on input and output and 10x on cache reads below 100K prompt tokens, 4x and 2x above. Cache reads: Sonnet 5.5 $0.10, Opus 5.5 $0.20, Fable 5.1 $0.25. Delegation pays only when the piece is large enough to repay the subagent's start-up reading (rule 1 of the edict); running it on a cheaper model lowers the cost further.
 
 Prices and model ids are as of 2026-10-08; the Claude Code profiles use aliases (haiku, sonnet, opus, fable) so they track each machine's current model, which means this table can drift. Re-check before quoting a number.
 
@@ -131,6 +131,8 @@ Other matrix models' tentative retirement floors, same deprecations page: Sonnet
 - **steward-delegation:reviewer-opus-max** (opus, xhigh): highest-stakes gap reviews of plans/specs; use on the operator's request or when a deep-reasoner pass is not enough. Moved off Fable 5.1 xhigh on 2026-10-11 and to xhigh on 2026-10-12, since Claude Opus never runs at max; the name stays. Fable runs only by per-call `model: fable` override on the operator's request. See "Top reviewer on Opus 5.5 xhigh; Opus never at max" above.
 
 ## Rubric (task to profile)
+This table picks the profile once rule 1 of the edict says to delegate. A row's task that fits in a handful of tool calls stays on the main thread.
+
 | Task | Profile |
 |-|-|
 | Pure coding, spec+tests (TDD) | steward-delegation:coder-opus-medium (steward-delegation:mechanic-haiku-medium if single trivial file) |
@@ -207,4 +209,4 @@ So:
 - `effort` frontmatter is ignored on the `--agent <name>` session-persona path while `model` still applies (community report GitHub #81677, v2.1.219/220; confirmed locally 2026-10-11 on Claude Code 2.1.296 with `settings.json` `effortLevel: xhigh`: `claude -p --agent steward-delegation:reviewer-opus-max` ran `claude-opus-5-5` at xhigh, while the same profile delegated through the Agent tool with no per-call `effort` ran `claude-opus-5-5` at max, read from each run's log). Normal Agent-tool subagents honor frontmatter effort over the session level. If a pinned profile seems to ignore effort, check which path launched it.
 
 ## How to apply this
-Delegate by `subagent_type` to the pinned profile agents in the steward-delegation plugin `agents/` directory (model and effort fixed) for the recurring task archetypes. Pass a per-call `effort` only when the edict, a skill, or the operator names a level; otherwise omit it so the profile's frontmatter effort stands. Use the Agent `model` override to swap a profile's model; it keeps the profile's effort unless `effort` is passed too. Do not use per-call `effort` to redesign escalation: after a missed gate, rerun the same profile or hand the task to the deep-reasoner.
+When rule 1 of the edict says to delegate, delegate by `subagent_type` to the pinned profile agents in the steward-delegation plugin `agents/` directory (model and effort fixed) for the recurring task archetypes. Pass a per-call `effort` only when the edict, a skill, or the operator names a level; otherwise omit it so the profile's frontmatter effort stands. Use the Agent `model` override to swap a profile's model; it keeps the profile's effort unless `effort` is passed too. Do not use per-call `effort` to redesign escalation: after a missed gate, rerun the same profile or hand the task to the deep-reasoner.
