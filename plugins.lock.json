@@ -24,11 +24,11 @@
     }
   },
   "plainlanguage": {
-    "version": "1.1.0",
+    "version": "1.1.1",
     "source": "https://brahma.myth-gecko.ts.net:3000/stackhouse/common-skills",
-    "tag": "plainlanguage--v1.1.0",
-    "commit": "77de475f039a13c1c3ae43df8605842386f8594d",
-    "tree": "edce437df357e0e104cf98fc1a357a19332fb11e",
+    "tag": "plainlanguage--v1.1.1",
+    "commit": "e8dd4cc9543bfada8b64ac91048ed11f18aebe10",
+    "tree": "acc2612d999de3222faa94f0a3d7528a8d207356",
     "pi": {
       "skills": [
         "skills"

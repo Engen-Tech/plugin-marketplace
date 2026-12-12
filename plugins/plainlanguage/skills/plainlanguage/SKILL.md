@@ -7,6 +7,12 @@ description: Write or revise prose so a real reader can use it on the first read
 
 Adapted from the U.S. federal Plain Language guidance (digital.gov) and the Plain Writing Act of 2010. The goal of plain language is not "dumbed-down" writing — it's writing that a specific reader can act on without rereading.
 
+## In chat and deliverables
+
+Use this skill to choose wording for the audience and preserve meaning in chat and in deliverables. If a conversational style skill such as `i-have-adhd` is active, let it guide chat progress updates, focus, estimates, and next actions. Apply shared rules once. Give estimates only when you have a concrete basis. Keep progress updates and follow-up questions outside the requested text, even when you deliver it in chat.
+
+Answer questions first. For procedures, lead with the first action the reader can take and put prerequisites before the steps that depend on them. Keep all requested findings and the conditions that affect them, even when you shorten or group the text.
+
 ## Decide the reader first
 
 Before touching anything, decide the reader:
@@ -209,12 +215,14 @@ After cutting, before shipping, ask what you lost:
 - Did I remove a caveat that carried real meaning?
 - Did I remove a useful example or the only concrete case?
 - Did I remove a contrast the reader needs?
-- Is every date, number, obligation, and exception still there and still correct?
+- Did I change or lose a date, number, obligation, or exception?
 - Is the text flatter than the material justifies?
 
-Any yes: put it back.
+If any answer is yes, restore what was lost or correct what changed.
 
 ### What to hand back
+
+Follow exact-output requests, including code-only and JSON-only formats. When the user asks for the output alone, omit edit notes and other commentary.
 
 1. **The rewritten prose**, first and unprefaced.
 2. **Two to five bullets** naming the major changes — not every edit; they can read the diff.
@@ -264,4 +272,4 @@ The standard, in one line: **a reader from the intended audience can read it onc
 
 Marketing copy is a partial case: voice and persuasion carry the work, so preserve them unless asked otherwise.
 
-If the user is writing one of the excluded genres, say you noticed and ask whether they still want a pass.
+Ask only if it is unclear whether the user wants a prose edit in an excluded genre and the requested format allows a question.

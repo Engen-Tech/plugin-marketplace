@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "plainlanguage",
   "displayName": "Plain Language",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Plain-language writing and editing for any prose a person has to read and act on: plain-language rules and the ASD-STE100 controlled register for procedures and runbooks.",
   "author": { "name": "Engen Inc.", "url": "https://engen.tech" },
   "homepage": "https://engen.tech",
