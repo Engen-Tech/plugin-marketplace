@@ -17,7 +17,7 @@ It works on Claude Code, GitHub Copilot, Codex and pi.
 | Codex | SessionStart edict; Codex edict skill with `profiles.json`; `install_agents.py`. No delegation gate |
 | pi | extension: edict, model plan block, `/steward-models` (`check`, `apply`, `stats`), launch log, delegation gate; 7 agents; `steward-delegating` skill |
 
-Codex has no delegation gate because Codex subagents share the parent's session id, so a per-session edit count would count a subagent's edits against the main session.
+The plugin has no delegation gate for Codex. On Codex the edict is an instruction, and nothing counts or blocks direct edits on the main thread.
 
 ## What else to install
 

@@ -44,11 +44,11 @@
     "pi": {}
   },
   "steward-delegation": {
-    "version": "1.1.0",
+    "version": "1.1.1",
     "source": "https://github.com/TejGandham/steward",
-    "tag": "steward-delegation--v1.1.0",
-    "commit": "fc9a5644dbbb9fa01279d8c745a3aca2825c2e6b",
-    "tree": "51840f9b10d927095fbddd852d21db5ba49957f9",
+    "tag": "steward-delegation--v1.1.1",
+    "commit": "ba6750b8402700aa5f743cf680a7f4d1319bccad",
+    "tree": "69aa9bb40e93ab578e873b82bbb57f2d0c370c15",
     "pi": {
       "extensions": [
         "pi/extensions/steward-delegation/index.ts"

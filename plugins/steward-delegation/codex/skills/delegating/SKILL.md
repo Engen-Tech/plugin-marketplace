@@ -1,15 +1,17 @@
 ---
 name: delegating
-description: Use Steward to delegate non-trivial work to seven OpenAI role profiles, select model and effort, review the results, and write clear prose. Applies when the user requests Steward or a trusted Steward startup hook loads this edict.
+description: Use Steward to decide when delegating pays, delegate that work to seven OpenAI role profiles, select model and effort, review the results, and write clear prose. Applies when the user requests Steward or a trusted Steward startup hook loads this edict.
 ---
 
 # Steward for Codex CLI and the ChatGPT desktop app
 
-When this skill is loaded, delegate every non-trivial task to a Steward role. This skill requests subagent work. Follow higher-priority instructions, the user's task scope, and applicable repository rules. Do not delegate again inside a worker unless its brief asks for it.
+When this skill is loaded, delegate to a Steward role when it pays, and do the work on the main thread when it does not. This skill requests subagent work for a task that meets the test below; do not wait for the user to ask for it. OpenAI's Codex guidance: "Because each subagent does its own model and tool work, subagent workflows consume more tokens than comparable single-agent runs." Follow higher-priority instructions, the user's task scope, and applicable repository rules. Do not delegate again inside a worker unless its brief asks for it.
 
-The main agent gathers requirements, chooses the role, gives a self-contained brief, checks the result, and reports to the user. It may perform a single targeted lookup or a one-line mechanical edit itself. Implementation, investigation across several files, substantial prose, and substantive review belong in a worker. Separate independent tasks when concurrency helps; serialize writes to the same files. Do not create sidebar chats for workers.
+Do the work yourself when you can finish it in a handful of tool calls: a few file reads, a handful of edits, a simple search, a commit, a known command, a check of your own work. Delegate a large piece that is independent of the rest and big enough to repay a worker's start-up reading: an investigation across many files, an implementation track with its own spec and checks, a long test, log or browser chore whose output would crowd the main thread. A review that the user or the repository's rules ask for is a task of its own and goes to a reviewer role; do not spawn a worker to double-check your own work. Use one worker when one can do the job. Run several in parallel only for sizeable, independent tracks, never to split one modest job, and serialize writes to the same files. When you delegate, gather the requirements, choose the role, give a self-contained brief, check the result, and report to the user. Build on a worker's result; do not redo its work. Do not create sidebar chats for workers.
 
 ## Choose a role
+
+This table picks the role once the test above says to delegate. A task that fits in a handful of tool calls stays on the main thread.
 
 |Role|Model|Effort|Fallback|Use for|
 |-|-|-|-|-|
@@ -47,4 +49,4 @@ Draft PR bodies from the final diff against the base, preserve required trailers
 
 After installation and hook trust review, local Codex loads this edict at SessionStart, checks final replies at Stop, and checks `gh pr create` / `gh pr edit` bodies in Bash calls. The hooks fail open on errors. The Stop check requests one revision and respects `stop_hook_active`.
 
-Delegation is an instruction, not a hard edit gate on Codex. The documented PreToolUse payload shares the parent session id with workers and lacks a reliable worker identity. A parent edit counter would risk blocking workers. PR checks cover the shell commands named above, not connector PR tools.
+Delegation is an instruction, not a hard edit gate on Codex. PR checks cover the shell commands named above, not connector PR tools.
