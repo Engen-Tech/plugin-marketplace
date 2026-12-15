@@ -16,7 +16,7 @@ Do not add fork hardening, merge queue, strict up-to-date requirements, linear h
 
 ## Branch Flow Simulation
 
-For branch/ruleset tickets, simulate:
+For branch/ruleset work items, simulate:
 
 1. normal task branch to `dev`
 2. `dev` to `test`

@@ -1,6 +1,6 @@
 # Policy YAGNI Filter
 
-Loaded by `hatch-build` with `ci-policy.md` when a ticket touches branch policy, rulesets, CI enforcement, repository controls, or deployment policy.
+Loaded by `hatch-build` with `ci-policy.md` when a work item touches branch policy, rulesets, CI enforcement, repository controls, or deployment policy.
 
 Prefer controls that prevent observed or likely repo-specific failures. Avoid controls that only improve generic maturity.
 

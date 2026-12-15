@@ -1,7 +1,7 @@
 # Build annex — conditional-feature gotchas
 
-Rules that left `SKILL.md`'s core Gotchas list to keep the always-loaded file under its
-byte cap (see the `deliver-preflight` binder item). Every rule below still applies in
+Rules kept out of `SKILL.md`'s core Gotchas list so the always-loaded file stays under its
+byte cap. Every rule below applies in
 full — nothing here is advisory or superseded — it is simply not part of the core text
 every build reads regardless of which features an item touches. A non-UI, non-greenfield,
 single-toolchain-root item will not need any of these; an item that does should open this

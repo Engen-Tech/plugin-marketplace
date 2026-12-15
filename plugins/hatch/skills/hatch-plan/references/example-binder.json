@@ -36,7 +36,7 @@
       "summary": "Show the list of notifications, matching the design.",
       "estimate": "L",
       "depends_on": ["shell"],
-      "design_reference": "notifications-list",
+      "design_reference": "/notifications",
       "contract": "<NotificationsList/> takes typed props (defineProps), keys every v-for row, and emits read events up",
       "touches": ["src/views/notifications/NotificationsList.vue", "src/composables/useNotifications.js"],
       "oracle": { "type": "visual", "assertions": ["matches notifications-list view at 1440x900, zero critical/major discrepancies"] }

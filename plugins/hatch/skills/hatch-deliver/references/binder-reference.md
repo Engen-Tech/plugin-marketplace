@@ -17,18 +17,18 @@ The binder is hatch's spine — the single JSON artifact that drives planning, b
 | `env_contract.supports_isolation` | boolean | yes | Whether the command accepts injectable isolation params |
 | `env_contract.isolation_params` | string[] | no | Params that make runs isolated, e.g. `PORT`, `COMPOSE_PROJECT_NAME` |
 | `env_contract.cwd` | string | no | Directory the env command runs in, relative to the worktree root; default is the worktree root (see Execution context) |
-| `runtime_contract` | object \| null | no | Declares the runtimes the env needs; null or absent when no runtime floor is recorded (see The runtime contract) |
-| `runtime_contract.runtimes` | object[] | no | Required language/toolchain runtimes the planner survey detected |
+| `runtime_contract` | object | no | Declares the runtimes the env needs; absent when no runtime floor is recorded (see The runtime contract) |
+| `runtime_contract.runtimes` | object[] | yes, when the contract is present | Required language/toolchain runtimes the planner survey detected |
 | `runtime_contract.runtimes[].name` | string | yes (in entry) | Runtime, e.g. `node`, `python`, `go` |
 | `runtime_contract.runtimes[].version` | string | yes (in entry) | Required version or range, e.g. `24.15`, `3.13`, `>=24.15.0` |
 | `runtime_contract.runtimes[].manager` | string | no | Version manager that pins it, e.g. `nvm`, `mise`, `asdf`, `volta`, `pyenv` |
-| `runtime_contract.on_unavailable` | `halt` | no | Policy when the active runtime does not satisfy the declaration; the only value is `halt` |
+| `runtime_contract.on_unavailable` | `halt` | yes, when the contract is present | Policy when the active runtime does not satisfy the declaration; the only value is `halt` |
 | `preconditions` | object[] | no | Outside state the delivery needs before any worker runs: `{id, command, reason, cwd?}`, at most 8, ids unique (see Preconditions) |
 | `work_items` | WorkItem[] | yes | Ordered list of work items (at least one) |
 
 ## The runtime contract
 
-`env_contract` says how to start the env; the optional `runtime_contract` says which language and toolchain runtimes that env needs. It records a runtime floor up front instead of leaving it to be discovered when a CLI hard-refuses — npm `engines` with engine-strict, a framework CLI that demands a minimum Node, an interpreter that rejects an old version. Omit it (or set it to `null`) when the project has no runtime floor worth recording.
+`env_contract` says how to start the env; the optional `runtime_contract` says which language and toolchain runtimes that env needs. It records a runtime floor up front instead of leaving it to be discovered when a CLI hard-refuses — npm `engines` with engine-strict, a framework CLI that demands a minimum Node, an interpreter that rejects an old version. Omit it when the project has no runtime floor worth recording.
 
 hatch does not install or select runtimes for you. Doing so would reach outside the worktree and pull an unpinned toolchain onto the host — a hermeticity and supply-chain hazard. The contract only **declares and detects**; it never auto-provisions.
 

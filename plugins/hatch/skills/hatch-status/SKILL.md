@@ -60,9 +60,9 @@ Hatch Status runs in one of two modes, and two explicit gates decide which:
 
 1. **You ask for status at all.** Nothing serves until someone asks to see it.
 2. **You opt a repo into persistence.** Without that second, per-repo opt-in, the page is
-   ephemeral — it lives and dies with the session that started it, exactly today's behavior.
+   ephemeral — it lives and dies with the session that started it.
 
-Ephemeral is the default and is unchanged. The persistent hub is a deliberate, per-repo choice.
+Ephemeral is the default. The persistent hub is a deliberate, per-repo choice.
 
 **Bundled scripts.** When Pi provides `hatch_script`, use `statusControl` and `hatchNext` for the bounded actions below. Otherwise replace `<skill-dir>` with the absolute directory containing this `SKILL.md` and run the fallback through `uv run --script`. The foreground ephemeral server still uses the fallback because it needs the runtime's managed-process facility. Never resolve a bundled script from the consumer repo's working directory.
 

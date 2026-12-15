@@ -1,6 +1,6 @@
 # Design validation loop (full procedure)
 
-Loaded by `hatch-build`'s acceptance gate (Phase 6) when a design-validation tool/skill is available (and for the manual-checklist fallback it describes) — it is the per-round capture/compare mechanism the visual gate uses. Skip the whole loop when `DESIGN_VIEW` is `none`. The exit bar — zero critical and zero major discrepancies, capped at 3 rounds — and the Phase 1 invocation parameters are summarized in the SKILL.md acceptance-gate pointer; this file holds the per-round detail.
+Loaded by `hatch-build`'s acceptance gate (Phase 6) when a design-validation tool/skill is available (and for the manual-checklist fallback it describes) — it is the per-round capture/compare mechanism the visual gate uses. Skip the whole loop when the item's `design_reference` is `none`. The exit bar — zero critical and zero major discrepancies, capped at 3 rounds — and the Phase 1 invocation parameters are summarized in the SKILL.md acceptance-gate pointer; this file holds the per-round detail.
 
 ## Contents
 
@@ -73,7 +73,7 @@ Decision logic:
 | `STATUS: partial` or `mismatch` with `critical` or `major` discrepancies | Fix and re-run                               |
 | Round 3 reached with residual issues                                     | Stop — surface to user via `AskUserQuestion` OR host user-input prompt |
 
-The "good enough" threshold: zero critical and zero major. Minor and cosmetic issues are acceptable — they can be addressed in PR review or follow-up tickets.
+The "good enough" threshold: zero critical and zero major. Minor and cosmetic issues are acceptable.
 
 #### `dvl:fix` — Implement fixes (main thread)
 
@@ -81,7 +81,7 @@ When fixing discrepancies between rounds:
 
 - Address `critical` discrepancies first, then `major`
 - Use the `DESIGN` and `APP` values from the report to understand exactly what needs to change
-- Cross-reference the `COMPONENT_LIBRARY_MAP` from the ticket — fixes must use the correct `<component-lib>` components and the project's theme/token values
+- Cross-reference the work item's `component_map` — fixes must use the correct `<component-lib>` components and the project's theme/token values
 - **DTCG token systems:** reverse-map **both sides** of each `TOKEN_DRIFT` entry through the token manifest before fixing — e.g. design `#f6f4ef` → `semantic.color.canvas`, app `#ffffff` → `semantic.color.surface`: the element consumes `--surface` where the design expects `--canvas`. That names the right consuming variable to swap, or reveals a missing token (which routes through the Phase 4d tier-gated creation rule — then rebuild tokens and the manifest before the next round)
 - After fixes, re-run `<lint command> && <test command>` before the next validation round — fixes must not break compilation
 
@@ -115,7 +115,7 @@ while round <= 3:
   round += 1
 ```
 
-This loop validates **one** context — the base context the ticket specifies, using the base Design/App navigation. The alternate-context handling from `dvl:invoke:theme` wraps it: after this loop passes, run the cheap **smoke check** for any alternate context the ticket lists, and run this loop a **second time** (against the alternate context) only when `DESIGN_VALIDATION_PARAMS` marks that context `full`. For the second loop, append the params' **Context switch** steps to the navigation (the base navigation stays base-only, so the first loop really validated base); if no Context switch is supplied, the alternate context can't be switched — fall back to the smoke check. **Guard against regressions:** if a fix made during the alternate-context loop touches shared (non-context-specific) CSS, re-run one base-context verification round before opening the PR — a dark-mode fix can break light. The 3-round cap applies per loop invocation.
+This loop validates **one** context — the base context the ticket specifies, using the base Design/App navigation. The alternate-context handling from `dvl:invoke:theme` wraps it: after this loop passes, run the cheap **smoke check** for any alternate context the ticket lists, and run this loop a **second time** (against the alternate context) only when `DESIGN_VALIDATION_PARAMS` marks that context `full`. For the second loop, append the params' **Context switch** steps to the navigation (the base navigation stays base-only, so the first loop really validated base); if no Context switch is supplied, the alternate context can't be switched — fall back to the smoke check. **Guard against regressions:** if a fix made during the alternate-context loop touches shared (non-context-specific) CSS, re-run one base-context verification round before you finish the item — a dark-mode fix can break light. The 3-round cap applies per loop invocation.
 
 #### `dvl:edge` — Edge cases
 

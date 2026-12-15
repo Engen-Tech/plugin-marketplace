@@ -1,6 +1,6 @@
 # CI and Ruleset Policy
 
-Loaded by `hatch-build` only when a ticket touches GitHub Actions, CI/CD, repository automation, branch policy, rulesets, required checks, deployment policy, generated contracts, or environment policy.
+Loaded by `hatch-build` only when a work item touches GitHub Actions, CI/CD, repository automation, branch policy, rulesets, required checks, deployment policy, generated contracts, or environment policy.
 
 ## Repo Policy Preflight
 

@@ -36,7 +36,7 @@ Resolve each setting in this order: **explicit user input → detect from the re
 | **Default branch** | The repo's mainline (only the fallback base, not the build base) | Use the delivery packet's `default_branch`. Standalone, resolve it offline in the same order: `git config hatch.defaultBranch`, then the local `refs/remotes/origin/HEAD`, then the only local non-`hatch/*` branch or exactly one of `main`/`master`; if none settles it, ask rather than guess. Never `git remote show origin` — it contacts the remote and can hang |
 | **Integration branch** | The binder's integration branch and its worktree | `hatch/<slug>/integration`, where `<slug>` is the binder's `slug` field. This — not the default branch — is the base for the item's worktree (see `build:implement`) |
 | **Worktree root** | Parent dir for per-item worktrees | Ask/default to a sibling dir (e.g. `../<repo>-worktrees/`) |
-| **Git identity** | Author identity for commits | `git config user.name` / `user.email`. If unset, ask once or record an explicit "unattributed" note — do not silently invent one. This is **commit authorship only**, not a ticketing identity |
+| **Git identity** | Author identity for commits | `git config user.name` / `user.email`. If unset, ask once or record an explicit "unattributed" note — do not silently invent one. This is **commit authorship only** |
 | **Project rules** | Component-structure, data-layer, and convention docs | Detect: contributor docs, lint configs, rules files; cite them during implementation/fixes if present, else fall back to inline generic conventions |
 | **Repo policy** | Branch/CI/ruleset/deployment policy, only when the item touches those areas | Read root/area `AGENTS.md`, existing workflows, CI docs when remote policy is in scope. For details load [references/ci-policy.md](references/ci-policy.md) and [references/policy-yagni.md](references/policy-yagni.md) |
 | **stack packs** | Advisory expert do's/don'ts to write against, with an enforceable Review checklist | Read the binder's `sme`; resolve each id against the project overlay `.hatch/sme/*.md` laid over the built-in [references/sme/](references/sme/) |
@@ -79,7 +79,7 @@ This mode is for observability/inspection only. If the change becomes product be
 
 ### Phase 1 — Input, validate, and gate the work item  `build:gate`
 
-The input is `(binder path, work-item id)` — **not** a ticket file. Resolve both from the user (default binder location `.hatch/binders/<slug>.json`; see [references/binder-reference.md](references/binder-reference.md)).
+The input is `(binder path, work-item id)`. Resolve both from the user (default binder location `.hatch/binders/<slug>.json`; see [references/binder-reference.md](references/binder-reference.md)).
 
 **With an `item_context.py` packet in the dispatch brief (a wave dispatch — see hatch-deliver's Step 2), Gates 1-3 below and the Extract-and-cache step are satisfied FROM IT.** The orchestrator's own preflight (`deliver_preflight.py`) already validated the binder, so Gate 1 is met; the packet's `item` field, present and non-null, is Gate 2; its `dependencies` map — `{dep_id: {done_ref, target}}` — answers Gate 3 directly (a null `target` is an unmet dependency; a dependency the binder carries from a predecessor resolves to the done ref of the binder that delivered it, named in `delivered_by`, and when that cannot be proven its `target` is null and `finding` says why). Read `oracle_cwd`, `oracle_expect`, `dependencies`, and `sme` (with its already-composed checklists) straight off the packet instead of re-deriving them: do not re-run `validate_binder.py`, and do not search the filesystem for its path or any other script's. **Without a packet — a directly-invoked worker — run the three gates below as written; nothing about that path changes.**
 
@@ -91,7 +91,7 @@ Three gates, **all must pass**. Any failing is an immediate hard stop — report
 
 **Gate 3 — Dependencies are merged.** Every id in `depends_on` must already be merged into the integration branch — i.e. its done ref exists (`refs/hatch/<slug>/item-<dep-id>/done`; see [references/integration-branch.md](references/integration-branch.md)). A dependency the binder carries (`supersedes.carried`) was delivered by an earlier binder, so its done ref stands under that binder's slug; `item_context.py` follows the supersedes chain to it. Unmet deps **halt with a call to action** naming them; `depends_on` is a scheduling constraint, not something to build past.
 
-**Resolve git identity** (Project configuration) for commit authorship only — no ticketing system, assignee, or status field. If `git config` has no `user.email`/`user.name`, ask once or record an explicit "unattributed" note.
+**Resolve git identity** (Project configuration) for commit authorship only. If `git config` has no `user.email`/`user.name`, ask once or record an explicit "unattributed" note.
 
 **Extract and cache** from the item (or the packet's `item`/`dependencies`/`sme` fields, when present) for later phases: `ITEM_ID` (the `id`, driving the branch name and `[hatch:item-<id>]` marker); `ITEM_ORACLE` (`type`/`assertions`/`command`, or `opt_out`+`reason`); `ITEM_CONTRACT`, if present; `ITEM_DEPS` (the resolved, all-merged `depends_on` ids); `SERIALIZE`/`SHARED_RESOURCES`, if present (the orchestrator's concern, noted here); `RUN_MODE` — **single-item hatch** vs **orchestrated wave**, an **explicit signal** (`hatch-deliver` tells a wave worker so at dispatch; a worker invoked directly with no such signal defaults to single-item) that decides who owns the terminal merge in `build:merge` (see [references/integration-branch.md](references/integration-branch.md)) — never infer it from the integration branch's existence or wave-mates; UI annex fields **only if present** (`COMPONENT_MAP`, `ICON_MAP`, `TOKEN_CHANGES`, `DESIGN_REFERENCE`, `VISUAL_CHECK_WAIVER`, and the binder's `design_facts.source` — a `visual_check_waiver` names the item whose visual gate covers this one via `covered_by`, and routes nothing: `build:acceptance`'s gate choice still keys on this item's own `oracle.type`); and `SME_PACKS` (the binder's `sme` list), resolved and loaded in `build:implement`, self-checked before the gate in `build:acceptance` (6-sme).
 
@@ -115,7 +115,7 @@ If a mismatch matters, flag it and ask. Minor drift gets silently adapted and no
 
 ### Phase 3 — (reserved)
 
-No pickup side-effects exist in the binder model — there is no status to transition and no assignee to set. Progress is tracked git-natively through commit markers, wave tags, and the `refs/hatch/` namespace (see [references/integration-branch.md](references/integration-branch.md)). Proceed to `build:implement`.
+Picking up an item has no side effects. Progress is tracked git-natively through commit markers, wave tags, and the `refs/hatch/` namespace (see [references/integration-branch.md](references/integration-branch.md)). Proceed to `build:implement`.
 
 ### Phase 4 — Create an isolated worktree off the integration tip and implement  `build:implement`
 

@@ -12,7 +12,7 @@ hatch runs work items in parallel by default and drops to serial only when runni
 
 ## How to explain parallelism to users
 
-hatch builds work items at the same time by default, to save time. It only drops back to one-at-a-time when running two together would produce a wrong or broken result. There are four such cases — everything else runs in parallel.
+hatch builds work items at the same time by default, to save time. It only drops back to one-at-a-time when running two together would produce a wrong or broken result. There are five such cases — everything else runs in parallel.
 
 1. One item needs another finished first.
 Item B uses something Item A creates, so B can't be built until A exists. B waits for A. This isn't a special rule — it's just correctness; B literally won't work without A. Example: the profile page can't be built until the app shell and routing exist.
@@ -29,5 +29,8 @@ The collision case is narrower: it's only two items in the *same wave* both edit
 
 4. You said so.
 You can mark items in the binder as "don't run these together." This is your override for interference hatch can't see — you know two items will step on each other for a reason that isn't visible in the file list.
+
+5. The environment can't be given a separate copy.
+Some items need a running, stateful environment to prove their work — a database, a service. If the repo's env command can't be parameterized to start a separate one for each item, two such items would interfere with each other, so hatch runs them one at a time.
 
 The difference between #2 and #3, since they sound alike: #2 is about order (these changes must happen in sequence), #3 is about collision (these changes would conflict if merged). #2 and #1 keep results correct; #3 keeps the stacking clean; #4 is your manual escape hatch.

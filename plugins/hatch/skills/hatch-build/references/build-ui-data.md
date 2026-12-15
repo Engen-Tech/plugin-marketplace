@@ -21,7 +21,7 @@ These apply **only** when the work item has `component_map` / `icon_map` / `toke
 | **Theme/token system** | Source of truth for colors / spacing / radius / typography | Detect: theme object, CSS custom properties, a design-tokens file (incl. W3C DTCG JSON — see [references/dtcg-tokens.md](references/dtcg-tokens.md)), a utility-class config, or plain CSS |
 | **Data layer** | The API the UI reads from, if any | Detect: a GraphQL schema + codegen, OpenAPI/REST types, a tRPC router, generated TS client types; may be none. Note the detector `<data-layer-detector>` and the generated-code dir `<generated-code-dir>` to exclude |
 | **Dev server URL/port** | Where the running app is served | Detect from dev-server config / framework defaults; record `<dev-server-port>` and any transitively-started backend port `<backend-port>`. Used only by the visual `hatch-validate` loop |
-| **Design source** | The design file/prototype the item validates against | Read the binder's `design_facts.source` and the item's `design_reference` (view/route ID, or the literal `none`) |
+| **Design source** | The design file/prototype the item validates against | Read the binder's `design_facts.source` and the item's `design_reference` (the app route, or the literal `none`) |
 
 Record the resolved values — every later phase references them.
 
@@ -80,7 +80,7 @@ round = 1
 while round <= 3:
   # Re-run the floor if we made fixes (skip for round 1 — the floor `build:floor` already passed)
   # Floor commands go through the runner, exactly as in build:floor:
-  #   python3 skills/hatch-build/scripts/run_oracle.py --cwd <resolved cwd> '<lint command>'
+  #   uv run --script <skill-dir>/scripts/run_oracle.py --cwd <resolved cwd> '<lint command>'
   if round > 1:
     run <lint command> && <test command>
     if fail: fix, re-run lint/test
@@ -125,7 +125,7 @@ When fixing issues between rounds:
 
 - Use the report's category and line hints to locate each violation.
 - Cross-reference the project's data-layer-rules doc for the correct pattern when the category isn't self-explanatory.
-- After fixes, re-run `<lint command> && <test command>` before the next validation round — fixes must not break the floor. Run them through `skills/hatch-build/scripts/run_oracle.py` the way `build:floor` does, and read the emitted record's `success`, `exit_status`, and `decisive_output` rather than the raw output, so a UI/data item leaves the same evidence trail as every other item.
+- After fixes, re-run `<lint command> && <test command>` before the next validation round — fixes must not break the floor. Run them through `<skill-dir>/scripts/run_oracle.py` the way `build:floor` does, and read the emitted record's `success`, `exit_status`, and `decisive_output` rather than the raw output, so a UI/data item leaves the same evidence trail as every other item.
 
 #### 5b-6. Edge cases
 

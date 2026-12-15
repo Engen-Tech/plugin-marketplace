@@ -196,7 +196,7 @@ Every icon in the design maps to a concrete icon import. Designs reference icons
 
 4. **When no library has a match:** flag it prominently — a "Missing Icons" note in that item's `icon_map`, with the design usage context. The implementer needs a custom SVG. Do NOT silently plan custom SVGs without calling them out.
 
-**Report to user:** after icon mapping, surface gaps. Example: "10 of 12 design icons mapped (8 primary, 2 fallback); 2 require custom SVGs: `kanban`, `drag-handle`." This lands in the Phase 6 report and the smart-surfaced review when it flags the item.
+**Report to user:** after icon mapping, surface gaps. Example: "10 of 12 design icons mapped (8 primary, 2 fallback); 2 require custom SVGs: `kanban`, `drag-handle`." This lands in the Phase 7 report and the smart-surfaced review when it flags the item.
 
 ---
 
@@ -267,7 +267,7 @@ Each slice becomes a work item that is independently implementable and verifiabl
 - **M** — a few custom components or one complex one.
 - **L** — many custom components or multiple complex ones, or list+detail in one slice.
 
-This value sets the work item's `estimate`, feeds the Phase 4 cost-education check, and shows in the Phase 6 report.
+This value sets the work item's `estimate`, feeds the Phase 5 cost-education check, and shows in the Phase 7 report.
 
 ---
 

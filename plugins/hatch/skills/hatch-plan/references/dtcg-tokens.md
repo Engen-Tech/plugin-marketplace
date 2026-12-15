@@ -1,10 +1,10 @@
 # DTCG token systems — planning settings
 
-Loaded by `hatch-plan` only when the **Token/theme system** is a W3C DTCG design-token file. Resolve these extra settings so Phases 2, 4a.2, 4c, and the ticket's **Token Changes** section author tier-correct, build-actionable guidance.
+Loaded by `hatch-plan` only when the **Token/theme system** is a W3C DTCG design-token file. Resolve these extra settings so the binder's `token_manifest` and each work item's `token_changes` carry tier-correct, build-actionable guidance.
 
 ### DTCG token systems (extra settings, resolved only when the token system is DTCG)
 
-When the **Token/theme system** is a design-token file in W3C DTCG format (JSON leaves carrying `$value`/`$type`, usually alongside a token build tool such as Style Dictionary / Terrazzo and a build script), resolve these additional settings so Phases 2, 4a.2, 4c, and the ticket's **Token Changes** section can author tier-correct, build-actionable token guidance. (These mirror the implementation skill `hatch-build`'s DTCG settings — keeping the two in sync is what lets a plan-authored token addition be applied without re-asking the user at build time.)
+When the **Token/theme system** is a design-token file in W3C DTCG format (JSON leaves carrying `$value`/`$type`, usually alongside a token build tool such as Style Dictionary / Terrazzo and a build script), resolve these additional settings so the binder's `token_manifest` and each work item's `token_changes` can carry tier-correct, build-actionable token guidance. (These mirror the implementation skill `hatch-build`'s DTCG settings — keeping the two in sync is what lets a plan-authored token addition be applied without re-asking the user at build time.)
 
 | Setting | What it is | How to resolve |
 |-|-|-|

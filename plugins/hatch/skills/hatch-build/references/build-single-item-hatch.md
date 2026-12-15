@@ -21,6 +21,6 @@ The worker is the only party in play here, so it completes the merge itself, in 
 
 9. **Surface what's next.** After the single-item merge completes, print the condensed next-step footer so the run ends pointing forward:
 
-   `uv run --script skills/hatch-status/scripts/hatch_next.py --footer --binder <slug>`
+   `uv run --script <skill-dir>/../hatch-status/scripts/hatch_next.py --footer --binder <slug>`
 
    This is read-only — it derives the next action from git, never writes. It is the same engine the `hatch-status` skill uses, so the footer and the command never disagree. A **wave worker does not print a footer** — the orchestrator owns the run's end.

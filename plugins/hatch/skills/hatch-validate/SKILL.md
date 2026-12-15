@@ -33,7 +33,7 @@ The caller's prompt must include:
 - **Auth / login setup** (optional) — steps, storage state, cookie, token, or test-login mechanism needed for the target app route to render.
 - **Viewport** (optional) — width x height in pixels. Defaults to `1440x900`.
 - **Focus areas** (optional) — comparison dimensions to emphasize.
-- **Oracle assertions** (optional) — the acceptance assertions for this view as stated in the work item's oracle (e.g., "zero critical or major discrepancies at 1440x900"). When provided, the report adds an `ACCEPTANCE` verdict against these assertions. When omitted, the report describes drift only (fully back-compatible).
+- **Oracle assertions** (optional) — the acceptance assertions for this view as stated in the work item's oracle (e.g., "zero critical or major discrepancies at 1440x900"). When provided, the report adds an `ACCEPTANCE` verdict against these assertions. When omitted, the report describes drift only.
 
 For alternate theme contexts, the caller provides navigation/context-switch steps for both design and app. This skill has no separate theme input.
 
@@ -165,7 +165,7 @@ Otherwise run the comparison in two passes and **ground every finding in evidenc
 - It compares the `--*` token map (`tokenDrift`) and the captured computed styles — `color`, `backgroundColor`, `fontSize`, `fontWeight`, `fontFamily`, `padding`, `borderRadius` — **exactly**, per matched element.
 - It flags element position/size differences over about 20px and edge-to-edge gap differences between adjacent matched siblings over about 8px, each citing the measured boxes.
 
-Every candidate cites its evidence (a token, a computed-style value, a bounding-box delta, or a sibling gap) and the stable element identity it came from. Read that document as the exact, grounded starting point for Pass 2 — do not re-derive these numbers by hand, and confirm spacing candidates against the screenshots. A model-unavailable runtime may report this structured result but cannot on its own claim full visual acceptance; Pi stays blocked on a full visual oracle until its later screenshot-judgement binder lands.
+Every candidate cites its evidence (a token, a computed-style value, a bounding-box delta, or a sibling gap) and the stable element identity it came from. Read that document as the exact, grounded starting point for Pass 2 — do not re-derive these numbers by hand, and confirm spacing candidates against the screenshots. A model-unavailable runtime may report this structured result but cannot on its own claim full visual acceptance. On Pi the host captures the app and the design, and a vision-capable gate judges the two; a gate model that takes no images fails closed as `vision-unsupported`.
 
 **Pass 2 — inspect the screenshots (mandatory, even if Pass 1 is clean).** Many real regressions never reach the extracted data: wrong or missing icons, missing shadows/borders, gradients, opacity, clipped or overlapping content, broken visual hierarchy, component fidelity, interactive-element presence, the styling (color, font, size) of elements the extracted data omits — body copy, links, and form inputs — and content/copy (ignoring mock-data value differences). Inspect the design and app screenshots directly for these across the whole view. **A difference you can see and point to is a valid finding even with zero data delta** — do not discount it for lacking a numeric anchor. But do not flag plausible capture or rendering artifacts (anti-aliasing, sub-pixel shifts, font rasterization, image compression); those are not product differences.
 
@@ -204,7 +204,7 @@ Bulleted list, or "None".
 ACCEPTANCE: <pass | fail>   ← include ONLY when oracle assertions were provided; omit entirely otherwise
 ```
 
-`ACCEPTANCE: pass` means every provided oracle assertion holds (e.g., zero critical and zero major discrepancies). `ACCEPTANCE: fail` means at least one assertion does not hold. When no assertions are provided, omit the line entirely — the schema is unchanged for callers that do not pass assertions.
+`ACCEPTANCE: pass` means every provided oracle assertion holds (e.g., zero critical and zero major discrepancies). `ACCEPTANCE: fail` means at least one assertion does not hold. When no assertions are provided, omit the line entirely.
 
 Do not add `RECOMMENDATIONS`, `FIXES`, code suggestions, or implementation instructions to the schema. If a worker suggests fixes, strip them before returning the report.
 

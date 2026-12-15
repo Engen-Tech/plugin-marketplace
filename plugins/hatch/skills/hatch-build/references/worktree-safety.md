@@ -7,9 +7,8 @@ Loaded by `hatch-build` before any file mutation, after creating a worktree, aft
 Before every file edit or generated-file write:
 
 1. Record `INTENDED_ROOT` for the current phase.
-   - Ticket-lifecycle metadata writes may target the resolved ticket file location or ticketing-system client state.
    - After the implementation worktree exists, all implementation paths target `<worktree-root>/<branch>`.
-   - Persist the implementation `INTENDED_ROOT` and branch in the PR notes, a run-state note, or a small `.hatch-build-state.json` in the worktree so a resumed/compacted session can re-establish the guard before editing.
+   - Persist the implementation `INTENDED_ROOT` and branch in a run-state note or a small `.hatch-build-state.json` in the worktree so a resumed/compacted session can re-establish the guard before editing.
 2. Run `git rev-parse --show-toplevel`.
 3. Compare the result to `INTENDED_ROOT`.
 4. Run `git branch --show-current`.

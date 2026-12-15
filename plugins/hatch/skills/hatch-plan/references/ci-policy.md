@@ -4,7 +4,7 @@ Loaded by `hatch-plan` only when a frontend planning run explicitly includes CI,
 
 ## Preflight
 
-Before emitting CI or ruleset tickets:
+Before emitting CI or ruleset work items:
 
 1. Read root `AGENTS.md`, area `AGENTS.md`, contributing docs, and CI docs if present.
 2. Inspect existing workflows and scripts.
@@ -22,7 +22,7 @@ Before emitting CI or ruleset tickets:
 
 ## Runs vs Required
 
-Every CI/ruleset ticket must include:
+Every CI/ruleset work item must include:
 
 | Check | Runs where | Required where | Failure behavior |
 | --- | --- | --- | --- |
@@ -38,4 +38,4 @@ A check can run and fail visibly without being required. Avoid "gate" unless the
 5. Refresh older PRs by merging the base branch into them, not rebasing.
 6. Watch the new check.
 
-Policy tickets that change remote rulesets must also include local doc updates: root `AGENTS.md`, area `AGENTS.md` if present, and CI/README docs if present.
+Policy work items that change remote rulesets must also include local doc updates: root `AGENTS.md`, area `AGENTS.md` if present, and CI/README docs if present.

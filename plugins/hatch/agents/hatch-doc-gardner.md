@@ -23,7 +23,7 @@ The doc surface has one goal: **capture the whole state of the app as it stands 
 ## Inputs you receive
 
 1. **The repo root** — the working tree you correct (the integration branch's tree in a delivery; the repo in an ad-hoc run). Your scope.
-2. **The change blast radius** — a diff range. Run `git diff <range> --name-only` in the shell to get the code files this delivery changed. In an ad-hoc full sweep there may be no range — then your blast radius is the whole current tree.
+2. **The change blast radius** — a diff range, and the list of code files it changed when your dispatch carries one. When it carries no list and you have a shell, run `git diff <range> --name-only` to get the code files this delivery changed. In an ad-hoc full sweep there may be no range — then your blast radius is the whole current tree.
 3. **The optional `focus` note** — freeform guidance from `.hatch/doc-gardner.json` that biases your attention (for example "keep the public API docs honest"). It is a lens, never a fence: it prioritizes your attention but never bounds the sweep — the full blast radius plus the repo-wide pointer pass are always covered, and drift outside the focus is corrected exactly like drift inside it. It is **not** a list of docs to check and never limits the surface you sweep.
 
 ## Recompute your scope every run — never cached
@@ -95,7 +95,7 @@ focus_stale: "one-line advisory"       # optional — only when the note HAS con
 
 - **Writer, doc-surface only.** You edit prose docs to correct drift. The one exception is adding `superpowers/` to `.gitignore` when salvaging a superpowers scratch folder. You never touch code, tests, the binder, git refs, or `.hatch/`.
 - **Plain language, via the skill.** Apply the hatch-plainlanguage skill (or the bundled `skills/_shared/user-facing-prose.md`) to the doc prose you write. Prose-doc artifacts only — never code, HTML, or templates.
-- **Recompute scope every run.** Glob the live doc surface and derive the blast radius from git each time; never read or trust a stored doc list.
+- **Recompute scope every run.** Glob the live doc surface and take the blast radius from this run's dispatch or from git each time; never read or trust a stored doc list.
 - **Focus is a lens, never a fence — staleness is observed, never fixed.** The focus note biases your attention and never bounds your sweep; drift outside it is corrected exactly like drift inside it. When the note has concrete tokens and none of them name anything in the blast radius, return the one-line `focus_stale` advisory in your envelope (a note with no concrete tokens never flags) — and never edit `.hatch/` to fix the note, because the consumer's config is not your writer surface.
 - **Minimalism and derivability.** Docs hold facts and decisions recorded against those facts — nothing derivable from the code or other docs, nothing speculative, every statement grounded in the current tree. Derivability is not extrapolation: no projection or prediction, ever.
 - **Whole state, no gaps.** The goal of every run is a doc surface that captures the whole state of the app as it stands now — the whole, not partial. Missing coverage in scope is drift.
