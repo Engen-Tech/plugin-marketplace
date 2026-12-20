@@ -57,7 +57,7 @@ codex plugin marketplace add Engen-Tech/plugin-marketplace
 codex plugin add steward-delegation@engen-tech
 ```
 
-In an interactive session, review and trust the session-start hook once with `/hooks`. In `codex exec`, hooks of an untrusted plugin are skipped silently: no edict, no warning. For automation, run `codex exec --dangerously-bypass-hook-trust`. The Codex docs name that flag for vetted automation. To add the seven profiles as standalone Codex agents (`steward-<role>`), run `python3 codex/install_agents.py` from this plugin's folder; it refuses to overwrite an agent file that differs.
+In an interactive session, review and trust the session-start hook with `/hooks`. Do it again after each update of the plugin: Codex records trust against the hook's current hash, and on Codex CLI 0.177.3 an update puts the hook back in review even when the hook script is unchanged. Until the hook is trusted again, the edict does not load. In `codex exec`, hooks of an untrusted plugin are skipped silently: no edict, no warning. For automation, run `codex exec --dangerously-bypass-hook-trust`. The Codex docs name that flag for vetted automation. To add the seven profiles as standalone Codex agents (`steward-<role>`), run `python3 codex/install_agents.py` from this plugin's folder; it refuses to overwrite an agent file that differs. After an update that changes a role's model or effort, move the old agent files aside and run it again.
 
 pi:
 
