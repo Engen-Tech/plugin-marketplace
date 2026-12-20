@@ -51,7 +51,7 @@ Add `.steward/pack-gate.json` and commit it:
 ```
 
 - **`mode`**: see the table below.
-- **`packs`**: the packs that gate, each with its files. A pack name is lowercase, ends in `-stack-pack` and has at most 64 characters. `*` and `?` stay within one folder name, `**/` matches any depth including none, and `!` excludes. Exclude generated files here. `.git`, `.steward` and common dependency and cache folders never match.
+- **`packs`**: the packs that gate, each with its files. A pack name is lowercase, ends in `-stack-pack` and has at most 64 characters. `*` and `?` stay within one folder name, `**` crosses folders (`**/` matches any depth including none), and `!` excludes. Exclude generated files here. `.git`, `.steward` and common dependency and cache folders never match.
 - **`before`** (optional): commands that must wait for the review. They need a shell call of their own, with at most a `cd` before them. A call that the gate cannot read, for example because a quote is never closed, is denied when it holds all the words of such a command.
 
 The gate file that counts is the nearest one at or above the changed file. An invalid file blocks one finish with the cause; until you fix it, that folder is not gated.
@@ -94,7 +94,7 @@ mkdir -p ~/.claude/steward-pack-gate && echo off > ~/.claude/steward-pack-gate/g
 - A review counts only on the machine where it was made. It stays valid for 90 days, also when the pack gains a rule.
 - If the script fails, takes longer than 30 seconds or `python3` is missing, the agent goes on. The first look at a session's files reads all gated files: about 0.2 seconds for 1,800 files, and about 8 seconds for 34,000.
 
-Fingerprints and settled versions are in `${XDG_STATE_HOME:-~/.local/state}/steward-pack-gate/`. The agent's commands write to `.steward/inbox/` in the repo, which ignores itself in git; the next hook empties it. `.steward` and `.steward/inbox` must be real folders: the gate does not use an inbox behind a link.
+Fingerprints and settled versions are in `${XDG_STATE_HOME:-~/.local/state}/steward-pack-gate/`. The agent's commands write to `.steward/inbox/` in the repo, which ignores itself in git; the next hook empties it. They sign what they write with a key from the state folder, so files that a repo or a pull request brings along do not count; the gate names them when it asks. The agent needs to read that folder: a sandbox that hides it makes the commands fail with the cause. `.steward` and `.steward/inbox` must be real folders: the gate does not use an inbox behind a link.
 
 ## Development
 

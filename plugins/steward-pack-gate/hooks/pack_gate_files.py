@@ -5,10 +5,13 @@ the agent's commands write to.
 Stdlib only, python3.9+.
 """
 
+import fnmatch
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import stat
 import tempfile
 import time
@@ -110,20 +113,47 @@ class InvalidGate(ValueError):
         self.version = version
 
 
-def _regex(pattern):
-    pattern = re.sub(r"^(\./|/)+", "", pattern)
-    if pattern.endswith("/"):
-        pattern += "**"
-    out, i = "", 0
-    while i < len(pattern):
-        if pattern.startswith("**/", i):
-            out, i = out + "(?:.*/)?", i + 3
-        elif pattern.startswith("**", i):
-            out, i = out + ".*", i + 2
-        else:
-            c = pattern[i]
-            out, i = out + {"*": "[^/]*", "?": "[^/]"}.get(c, re.escape(c)), i + 1
-    return out
+# Two stars next to something else in the same name.
+INSIDE_RE = re.compile(r"(?<=[^/])\*\*|\*\*(?=[^/])")
+
+
+def _clean(pattern):
+    pattern = re.sub(r"^!?(\./|/)*", "", re.sub(r"\*{3,}", "**", pattern))
+    return pattern + "**" if pattern.endswith("/") else pattern
+
+
+def _globs(pattern):
+    """The globs that a pattern stands for. Two stars inside a name cross
+    folders too, so a**b means a*b or a*/**/*b."""
+    plain = [_clean(pattern)]
+    while INSIDE_RE.search(plain[0]):
+        plain = [INSIDE_RE.sub(new, p, count=1) for p in plain for new in ("*", "*/**/*")]
+    return [Glob(p.split("/")) for p in plain]
+
+
+class Glob:
+    """One pattern, matched name by name. One regular expression for the whole
+    path would take exponential time when wildcards repeat."""
+
+    def __init__(self, names):
+        if names[-1] == "**":
+            names = names + ["*"]
+        self._fixed = [name for name in names if "*" not in name and "?" not in name]
+        self._parts = [None if name == "**" else re.compile(fnmatch.translate(name.replace("[", "[[]"))).match
+                       for name in names]
+
+    def match(self, names):
+        if not self._parts[-1](names[-1]) or any(name not in names for name in self._fixed):
+            return False  # most paths end here, which keeps a large tree fast
+        at = {0}  # how many names the parts so far can have used up
+        for part in self._parts:
+            if part is None:
+                at = set(range(min(at), len(names) + 1))
+            else:
+                at = {i + 1 for i in at if i < len(names) and part(names[i])}
+            if not at:
+                return False
+        return len(names) in at
 
 
 class Patterns:
@@ -131,13 +161,12 @@ class Patterns:
 
     def __init__(self, files):
         self.files = files
-        self._match, self._exclude = (
-            re.compile("(?:" + "|".join(map(_regex, group)) + r")\Z", re.S) if group else None
-            for group in ([f for f in files if f[0] != "!"], [f[1:] for f in files if f[0] == "!"]))
+        self._match = [g for f in files if f[0] != "!" for g in _globs(f)]
+        self._exclude = [g for f in files if f[0] == "!" for g in _globs(f)]
 
     def match(self, path):
-        return bool(self._match and self._match.match(path)
-                    and not (self._exclude and self._exclude.match(path)))
+        names = path.split("/")
+        return any(g.match(names) for g in self._match) and not any(g.match(names) for g in self._exclude)
 
 
 class Gate:
@@ -189,6 +218,9 @@ def _problem(data):
         files = pack.get("files")
         if not _is_text_list(files) or "!" in files or all(f[0] == "!" for f in files):
             return where + '"files" must be a list of patterns, with at least one that does not start with "!"'
+        wrong = next((f for f in files if len(INSIDE_RE.findall(_clean(f))) > 4), None)
+        if wrong:
+            return where + "** stands more than four times inside a name in %s" % _shown(wrong)
     if "before" in data and not _is_text_list(data["before"]):
         return '"before" must be a list of commands'
     return None
@@ -372,6 +404,58 @@ class Store:
         self.folder = os.path.join(base, "steward-pack-gate")
         self.sessions = os.path.join(self.folder, "sessions")
         self.settled = os.path.join(self.folder, "settled")
+        self.key_file = os.path.join(self.folder, "key")
+        self.ignored = []  # names of inbox files without a valid signature
+
+    # -- the key that marks inbox files as this machine's own
+
+    def make_key(self):
+        # First without replacing, so that of two first sessions one key wins.
+        # What is then still no key is damaged.
+        for replace in (False, True):
+            try:
+                self._key()
+                return
+            except NoKey:
+                try:
+                    write_text(self.key_file, secrets.token_hex(32), replace=replace)
+                except OSError:
+                    return  # the commands will say that there is no key
+
+    def _key(self):
+        try:
+            with open(self.key_file, encoding="utf-8") as f:
+                key = f.read()
+        except (OSError, ValueError) as error:
+            raise NoKey("cannot read %s (%s): its hooks have not run on this machine, or a sandbox hides the file"
+                        % (self.key_file, getattr(error, "strerror", None) or "damaged"))
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise NoKey("%s is damaged: the next session makes a new one" % self.key_file)
+        return key.encode()
+
+    def _mac(self, name, data):
+        """The proof that a command on this machine wrote this file. A file that
+        came with the repo cannot have it."""
+        text = json.dumps([name, data])
+        return hmac.new(self._key(), text.encode(), hashlib.sha256).hexdigest()
+
+    def post(self, root, name, data):
+        """Write a signed file to the inbox."""
+        data = json.dumps(data)
+        return put_in_inbox(root, name, json.dumps({"data": data, "mac": self._mac(name, data)}) + "\n")
+
+    def read_post(self, path):
+        """The content of an inbox file that `post` wrote, or {}."""
+        post, name = read_json(path), os.path.basename(path)
+        data, mac = post.get("data"), post.get("mac")
+        try:
+            if isinstance(data, str) and isinstance(mac, str) and hmac.compare_digest(
+                    mac.encode("utf-8", "replace"), self._mac(name, data).encode()):
+                return json.loads(data)
+        except NoKey:
+            pass
+        self.ignored.append(name)
+        return {}
 
     # -- sessions
 
@@ -441,13 +525,14 @@ class Store:
 
     def empty_inbox(self, root):
         """Move reviewed and accepted versions out of the inbox."""
+        self.make_key()
         if inbox_problem(root):
             return
         own = own_files(os.path.join(root, INBOX), "inbox")
         for path in own:
             if not os.path.basename(path).startswith(("record-", "accept-")):
                 continue
-            data = read_json(path)
+            data = self.read_post(path)
             files = data.get("files")
             if isinstance(data.get("pack"), str) and isinstance(files, dict):
                 for file, sha in files.items():
@@ -457,6 +542,16 @@ class Store:
                         write_text(self._settled_path(data["pack"], sha), json.dumps(entry) + "\n")
             remove(path)
         remove_older(own, 1)
+
+    def take_pauses(self, root):
+        """The reasons of every pause in the inbox, which are used up by this."""
+        reasons = []
+        for path in [] if inbox_problem(root) else own_files(os.path.join(root, INBOX), "inbox"):
+            if os.path.basename(path).startswith("pause-"):
+                reason = self.read_post(path).get("reason")
+                if remove(path) and isinstance(reason, str):
+                    reasons.append(reason)
+        return reasons
 
     def clean(self):
         remove_older(own_files(self.settled, "settled"), 90)
@@ -479,6 +574,10 @@ def read_json(path):
 
 
 class UnsafeInbox(OSError):
+    pass
+
+
+class NoKey(OSError):
     pass
 
 
@@ -508,14 +607,3 @@ def put_in_inbox(root, name, text):
     path = os.path.join(inbox, name)
     write_text(path, text)
     return path
-
-
-def take_pauses(root):
-    """The reasons of every pause in the inbox, which are used up by this."""
-    reasons = []
-    for path in [] if inbox_problem(root) else own_files(os.path.join(root, INBOX), "inbox"):
-        if os.path.basename(path).startswith("pause-"):
-            reason = read_json(path).get("reason")
-            if remove(path) and isinstance(reason, str):
-                reasons.append(reason)
-    return reasons

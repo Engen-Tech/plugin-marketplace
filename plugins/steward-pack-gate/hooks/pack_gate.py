@@ -249,7 +249,7 @@ def pre_tool(call):
         session = STORE.load(call.session_id, gate.root)
         found = session.find_open(gate, session.look(gate), STORE)
         findings += [Finding(session, pack, paths) for pack, paths in found.items()]
-    return deny(review_request(findings, "this command runs")) if findings else None
+    return deny(review_request(findings, "this command runs") + ignored()) if findings else None
 
 
 def named_paths(call, tool_input, text):
@@ -269,6 +269,14 @@ def named_paths(call, tool_input, text):
     return folders + paths
 
 
+def ignored():
+    """One paragraph about inbox files that did not count, or nothing."""
+    if not STORE.ignored:
+        return ""
+    return ("\n\nIgnored in .steward/inbox: %s. They came with the repo, or your shell uses another state folder "
+            "than the hooks (XDG_STATE_HOME)." % ", ".join(STORE.ignored[:5]))
+
+
 def deny(reason):
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
@@ -281,7 +289,7 @@ def stop(call):
     pauses = []
     for root in roots:
         STORE.empty_inbox(root)
-        pauses += files.take_pauses(root)
+        pauses += STORE.take_pauses(root)
     sessions = [STORE.load(call.session_id, root) for root in roots]
     continued = call.payload.get("stop_hook_active") is True
     blocks = max([s.blocks for s in sessions] or [0]) if continued else 0
@@ -332,7 +340,7 @@ def stop(call):
         parts = ["%s: %s\nUntil it is fixed, its folder is not gated. Fix it, or tell the operator."
                  % (NAME, str(error)[:1000]) for _, error in new_invalid[:2]]
         if to_ask:
-            parts.append(review_request([f for _, f in to_ask], "you finish this turn", to_ask[0][0].root))
+            parts.append(review_request([f for _, f in to_ask], "you finish this turn", to_ask[0][0].root) + ignored())
         return {"decision": "block", "reason": "\n\n".join(parts)}
     lines = [let_through(findings, why, files.find_root(call.cwd))] if findings else []
     lines += ["%s: %s" % (NAME, text[:1000]) for text in invalid[:2]]
@@ -481,8 +489,7 @@ def cmd_review(arguments):
     pack, skill = arguments[:2]
     rules = read_rules(skill)
     root, found, left_out = gated_files(pack, arguments[2:])
-    ticket = files.put_in_inbox(root, new_name("ticket"), json.dumps(
-        {"pack": pack, "rules": rules, "files": found}) + "\n")
+    ticket = STORE.post(root, new_name("ticket"), {"pack": pack, "rules": rules, "files": found})
     out = ["Review of %s in %s with %s." % (count(len(found), "file"), quote(root), pack),
            "Rules: " + ", ".join(rules)]
     if left_out:
@@ -513,7 +520,7 @@ def cmd_record(arguments):
             raise Refused(problem)
         ticket = os.path.join(root, files.INBOX, name)
         if files.OWN_NAMES["inbox"].match(name) and files.is_regular(ticket):
-            data = files.read_json(ticket)
+            data = STORE.read_post(ticket)
     if not data:
         raise Refused("%s is not a ticket, or it is used or expired; run `review` again" % quote(arguments[0]))
     try:
@@ -540,8 +547,7 @@ def cmd_record(arguments):
 
     changed = [p for p, sha in data["files"].items()
                if (files.fingerprint(os.path.join(root, p)) or [None] * 3)[2] != sha]
-    files.put_in_inbox(root, new_name("record"), json.dumps(
-        {"pack": data["pack"], "verdicts": verdicts, "files": data["files"]}) + "\n")
+    STORE.post(root, new_name("record"), {"pack": data["pack"], "verdicts": verdicts, "files": data["files"]})
     files.remove(ticket)
     out = "Recorded: %s for %s." % (data["pack"], count(len(data["files"]), "file"))
     if changed:
@@ -564,7 +570,7 @@ def cmd_pause(arguments):
     if len(arguments) != 1:
         raise Refused('usage: pause [--in <folder>] "<reason>"')
     reason = need_reason(arguments[0])
-    files.put_in_inbox(need_root(folder), new_name("pause"), json.dumps({"reason": reason}) + "\n")
+    STORE.post(need_root(folder), new_name("pause"), {"reason": reason})
     return "The next finish goes through without a review. " + TELL
 
 
@@ -573,8 +579,7 @@ def cmd_accept(arguments):
         raise Refused('usage: accept <pack> "<reason>" <files or folders...>')
     pack, reason = arguments[0], need_reason(arguments[1])
     root, found, left_out = gated_files(pack, arguments[2:])
-    files.put_in_inbox(root, new_name("accept"), json.dumps(
-        {"pack": pack, "accepted": reason, "files": found}) + "\n")
+    STORE.post(root, new_name("accept"), {"pack": pack, "accepted": reason, "files": found})
     out = "Accepted without a review: %s for %s. Say in your reply which files were not reviewed, and why." \
         % (pack, count(len(found), "file"))
     if left_out:
@@ -588,7 +593,7 @@ COMMANDS = {"review": cmd_review, "record": cmd_record, "pause": cmd_pause, "acc
 def run_command(name, arguments):
     try:
         text, stream, code = COMMANDS[name](arguments), sys.stdout, 0
-    except (Refused, files.InvalidGate, files.UnsafeInbox) as error:
+    except (Refused, files.InvalidGate, files.UnsafeInbox, files.NoKey) as error:
         text, stream, code = "%s: %s" % (NAME, error), sys.stderr, 1
     except Exception as error:
         text, stream, code = "%s: %s failed: %s" % (NAME, name, error), sys.stderr, 1
