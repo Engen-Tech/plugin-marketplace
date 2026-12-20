@@ -27,11 +27,6 @@
       "source": "./plugins/plainlanguage"
     },
     {
-      "name": "stackwell",
-      "description": "A calm right-side status pane for Claude Code: context, quota, steward, hatch, folders, agents and session at a glance, grey by default with colour only for groups and for warn and crit. It observes only and never hooks tool calls.",
-      "source": "./plugins/stackwell"
-    },
-    {
       "name": "steward-delegation",
       "description": "Delegation edict for Claude Code: when delegating pays, seven pinned subagent profiles chosen by task complexity, and a gate that checks long runs of direct edits on the main thread.",
       "source": "./plugins/steward-delegation"

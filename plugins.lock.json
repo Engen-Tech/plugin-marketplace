@@ -47,14 +47,6 @@
       ]
     }
   },
-  "stackwell": {
-    "version": "0.5.0",
-    "source": "https://engen.tech",
-    "tag": "stackwell--v0.5.0",
-    "commit": "cb57364e2056556c431a32c7b8ca08f824ab00bc",
-    "tree": "efd54f5863e6ea1a77cde00061e4eaa5b7d31c81",
-    "pi": {}
-  },
   "steward-delegation": {
     "version": "1.2.0",
     "source": "https://github.com/TejGandham/steward",

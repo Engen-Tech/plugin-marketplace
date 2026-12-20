@@ -11,8 +11,7 @@ Paths below are `steward ...` (`/mnt/agent-storage/vader/src/steward`, main 0508
 ## Scope
 
 - In: steward-delegation, steward-prose-gate, steward-orchestration (from `TejGandham/steward`) and plainlanguage (from Forgejo `stackhouse/common-skills`) (operator decided).
-- In, added 2026-11-26: stackwell, a Claude Code mod, from Forgejo `stackhouse/utils`, folder `stackwell/mod/` (operator decided). See "Stackwell (third product)".
-- In, added 2026-12-04: etch, an MCP server plus one skill, from Forgejo `stackhouse/etch` (public mirror `TejGandham/etch`), plugin root = repo root (operator decided). See "Etch (fourth product)".
+- In, added 2026-12-04: etch, an MCP server plus one skill, from Forgejo `stackhouse/etch` (public mirror `TejGandham/etch`), plugin root = repo root (operator decided). See "Etch (third product)".
 - The steward repo stops being a distribution point. Its catalogs keep only `steward` pinned to `v0.14.2`; its READMEs point here; its root `package.json` stays for local development (operator decided).
 - Dependencies between plugins stay manual, with no `dependencies` field; the README lists the sets (operator decided).
 - Non-goals: other products, including hatch, are not covered. No checks or CI inside the marketplace. No npm publishing.
@@ -87,12 +86,12 @@ Static fields come from the skeleton and no release touches them: catalog `name`
 
 ## Release pipeline (product side)
 
-| Part | steward | common-skills | utils (stackwell) | etch |
-|-|-|-|-|-|
-| Workflow | `.github/workflows/release-marketplace.yml`, GitHub Actions, `on: push: tags: ["steward-delegation--v*", "steward-prose-gate--v*", "steward-orchestration--v*"]` | `.forgejo/workflows/release-marketplace.yml`, Forgejo Actions, `on: push: tags: ["plainlanguage--v*"]`, `uses: https://code.forgejo.org/actions/checkout@v4`, `runs-on: ubuntu-latest` | `.forgejo/workflows/release-marketplace.yml`, Forgejo Actions, `on: push: tags: ["stackwell--v*"]` | `.forgejo/workflows/release-marketplace.yml`, Forgejo Actions, `on: push: tags: ["etch--v*"]` |
-| Assembly | `scripts/release_marketplace.sh` | `scripts/release_marketplace.sh` | `scripts/release_marketplace.sh` (utils' own; copies `stackwell/mod/` as is) | `scripts/release_marketplace.sh` (etch's own; `git archive` of an explicit allowlist, see "Etch (fourth product)") |
-| Publisher | `scripts/publish_marketplace.py` (canonical copy) | the same file, copied byte for byte | the same file, copied byte for byte | the same file, copied byte for byte (sha256 `32efdc0a4b5e54665a35baa8530a0da795fdac05926612bf9666493b5b00c806`) |
-| Secret | Actions secret `MARKETPLACE_TOKEN` | Forgejo Actions secret `MARKETPLACE_TOKEN` | Forgejo Actions secret `MARKETPLACE_TOKEN` in `stackhouse/utils` (its own token, see "Stackwell (third product)") | Forgejo Actions secret `MARKETPLACE_TOKEN` in `stackhouse/etch` (its own token, see "Etch (fourth product)") |
+| Part | steward | common-skills | etch |
+|-|-|-|-|
+| Workflow | `.github/workflows/release-marketplace.yml`, GitHub Actions, `on: push: tags: ["steward-delegation--v*", "steward-prose-gate--v*", "steward-orchestration--v*"]` | `.forgejo/workflows/release-marketplace.yml`, Forgejo Actions, `on: push: tags: ["plainlanguage--v*"]`, `uses: https://code.forgejo.org/actions/checkout@v4`, `runs-on: ubuntu-latest` | `.forgejo/workflows/release-marketplace.yml`, Forgejo Actions, `on: push: tags: ["etch--v*"]` |
+| Assembly | `scripts/release_marketplace.sh` | `scripts/release_marketplace.sh` | `scripts/release_marketplace.sh` (etch's own; `git archive` of an explicit allowlist, see "Etch (third product)") |
+| Publisher | `scripts/publish_marketplace.py` (canonical copy) | the same file, copied byte for byte | the same file, copied byte for byte (sha256 `32efdc0a4b5e54665a35baa8530a0da795fdac05926612bf9666493b5b00c806`) |
+| Secret | Actions secret `MARKETPLACE_TOKEN` | Forgejo Actions secret `MARKETPLACE_TOKEN` | Forgejo Actions secret `MARKETPLACE_TOKEN` in `stackhouse/etch` (its own token, see "Etch (third product)") |
 
 Designer's call: one publisher shared by copy, plus a short assembly script per product. The marketplace edits must be the same in both products or they clobber each other; only the assembly differs. The publisher writes its own sha256 into each commit body, so a drifted copy shows in marketplace history.
 
@@ -124,22 +123,11 @@ Failures: a failed run leaves the marketplace unchanged; fix the cause and re-ru
 | `package.json` `pi` equals the lock's pi lists and every path exists | missing or stale pi paths |
 | `claude plugin validate .` when `claude` is on PATH | schema errors; runs in the operator's dry runs, skipped with a printed note on runners |
 
-## Stackwell (third product)
-
-(operator decided) Status 2026-11-26: the pipeline is on utils branch `stackwell-release-pipeline`; the first release is pending.
-
-- Product: `stackwell`, a Claude Code mod (hooks module plugin): `.claude-plugin/plugin.json`, `hooks/hooks.json`, `hooks/register.tsx`. Mods run only in Claude Code, so it has no `.codex-plugin`, no `.github/plugin` and no pi resources, and the catalog and lock entries carry none.
-- Product repo: Forgejo `stackhouse/utils`, folder `stackwell/mod/`. Workflow `.forgejo/workflows/release-marketplace.yml`, on tags `stackwell--v*`. Assembly `scripts/release_marketplace.sh` is utils' own. Publisher `scripts/publish_marketplace.py` is copied byte for byte, the same rule as the other two products.
-- Assembly: copies `stackwell/mod/` as is. No compile, bundle or minify step. It excludes `.git` and the engine-generated `.claude-plugin/types/`.
-- Recorded `source`: the neutral `https://engen.tech`, not the internal Forgejo URL (operator decided 2026-11-26), so no internal hostname reaches the lock or the release commits.
-- Licence: the stackwell plugin is MIT (`LICENSE` in the plugin folder, `license` in its `plugin.json`). The root `package.json` `"UNLICENSED"` is the pi package's own field and does not apply to it. This is an exception to "License" below.
-- Secret: utils has its own repo secret `MARKETPLACE_TOKEN`, a separate fine-grained PAT named `stackwell-marketplace-release`: resource owner Engen-Tech, repository `plugin-marketplace` only, Contents read and write.
-
-## Etch (fourth product)
+## Etch (third product)
 
 (operator decided) Status 2026-12-04: etch 0.3.1 released via Forgejo run #1, marketplace commit e4cf59d. 0.3.2 is built on etch main 8affd78 and dry-run; tag `etch--v0.3.2` awaits the operator's push.
 
-- Product: `etch`, an MCP server plus one skill (`skills/etch/`). The plugin root is the repo root, as for hatch and unlike stackwell's subfolder.
+- Product: `etch`, an MCP server plus one skill (`skills/etch/`). The plugin root is the repo root, as for hatch.
 - Harnesses (0.3.2):
   - Claude Code: `.claude-plugin/plugin.json` registers the MCP server as `uvx --from ${CLAUDE_PLUGIN_ROOT} etch`; it needs uv on PATH and `GOOGLE_API_KEY`.
   - Copilot 1.0.106-9 (live test 2026-12-04): loads etch from `.claude-plugin/plugin.json`, expands `${CLAUDE_PLUGIN_ROOT}` in `mcpServers` and passes `GOOGLE_API_KEY`. No `.github/plugin` needed.
@@ -150,7 +138,7 @@ Failures: a failed run leaves the marketplace unchanged; fix the cause and re-ru
 - Shipped set: an explicit allowlist taken with `git archive`: `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `skills/`, `etch.py`, `pyproject.toml`, `README.md` (the pyproject `readme` field needs it for the uvx build), `install.md`, `how-it-works.md`, `.env.example`, `.codex-mcp.json`, `docs/how-to/claude-code.md`, `docs/how-to/codex.md`, `docs/how-to/pi.md`.
 - Not shipped: `.karta/`, `web/`, `tests/`, `scripts/`, `images/` (14 MB). README image links do not resolve inside the marketplace copy (operator accepted).
 - Own distribution retired in 0.3.2 (operator decided): etch's `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json` and the `plugins/etch/` Codex mirror are deleted. The only install path is `etch@engen-tech`. The repo-local `.agents/skills/` mirror stays for running Codex inside an etch checkout.
-- Recorded `source`: `https://github.com/TejGandham/etch`, the public mirror the manifests already name, so no internal hostname reaches the lock (same intent as stackwell's neutral source).
+- Recorded `source`: `https://github.com/TejGandham/etch`, the public mirror the manifests already name, so no internal hostname reaches the lock.
 - Licence: the etch manifests say `UNLICENSED`, consistent with "License" below.
 - Secret: `stackhouse/etch` has its own Forgejo Actions secret `MARKETPLACE_TOKEN`, a separate fine-grained PAT named `etch-marketplace-release`: resource owner Engen-Tech, repository `plugin-marketplace` only, Contents read and write.
 - Migration: anyone who installed etch from its retired catalogs (`etch@etch`) must uninstall it before installing `etch@engen-tech`; both would load and collide (FINDINGS.md:43).
