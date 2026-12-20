@@ -20,7 +20,8 @@
       "./plugins/development-dojo/skills",
       "./plugins/etch/skills",
       "./plugins/plainlanguage/skills",
-      "./plugins/steward-delegation/pi/skills"
+      "./plugins/steward-delegation/pi/skills",
+      "./plugins/steward-doc-gardner/skills"
     ],
     "subagents": {
       "agents": [

@@ -1,0 +1,32 @@
+{
+  "name": "steward-doc-gardner",
+  "version": "1.0.0",
+  "description": "Corrects documentation that no longer matches the code. A script writes the edits, and refuses to touch dated notes, plans, decisions and changelogs.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "documentation",
+    "docs",
+    "drift"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Steward Doc Gardner",
+    "shortDescription": "Correct docs that no longer match the code.",
+    "longDescription": "Finds documentation that the code has overtaken and corrects it in the working tree. A script writes the edits; it refuses to touch records such as dated notes, plans, decisions and changelogs, and tells you when one was changed past it.",
+    "developerName": "Engen Inc.",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://engen.tech",
+    "brandColor": "#B7364A",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

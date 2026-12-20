@@ -32,6 +32,11 @@
       "source": "./plugins/steward-delegation"
     },
     {
+      "name": "steward-doc-gardner",
+      "description": "Corrects documentation that no longer matches the code. A script writes the edits, and refuses to touch dated notes, plans, decisions and changelogs.",
+      "source": "./plugins/steward-doc-gardner"
+    },
+    {
       "name": "steward-orchestration",
       "description": "Primary and secondary session roles for multi-session initiatives on Claude Code, with a shared registry of who directs whom.",
       "source": "./plugins/steward-orchestration"

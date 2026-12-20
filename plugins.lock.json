@@ -65,6 +65,18 @@
       ]
     }
   },
+  "steward-doc-gardner": {
+    "version": "1.0.0",
+    "source": "https://github.com/TejGandham/steward",
+    "tag": "steward-doc-gardner--v1.0.0",
+    "commit": "d81ebd3564b476026f424d6344430b95019d6816",
+    "tree": "810253a6592cc410d84147d3cb335298db2b1c14",
+    "pi": {
+      "skills": [
+        "skills"
+      ]
+    }
+  },
   "steward-orchestration": {
     "version": "1.0.3",
     "source": "https://github.com/TejGandham/steward",

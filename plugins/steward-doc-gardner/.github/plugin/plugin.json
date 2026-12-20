@@ -1,0 +1,20 @@
+{
+  "name": "steward-doc-gardner",
+  "version": "1.0.0",
+  "description": "Corrects documentation that no longer matches the code. A script writes the edits, and refuses to touch dated notes, plans, decisions and changelogs.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "homepage": "https://engen.tech",
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "documentation",
+    "docs",
+    "drift"
+  ],
+  "skills": [
+    "skills/"
+  ]
+}
