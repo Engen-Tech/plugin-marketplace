@@ -1,0 +1,33 @@
+{
+  "name": "development-dojo",
+  "version": "1.0.0",
+  "description": "Stack packs for software development: short rule sets with a review checklist for Python, FastAPI, Go naming, Vue, and writing less code.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "stack-packs",
+    "code-review",
+    "python",
+    "go",
+    "vue"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Development Dojo",
+    "shortDescription": "Rules and review checklists for code.",
+    "longDescription": "Short rule sets, each with a review checklist, for Python, FastAPI, Go naming, Vue, and writing less code. Skills only: no hooks and no agents.",
+    "developerName": "Engen Inc.",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://engen.tech",
+    "brandColor": "#B7364A",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

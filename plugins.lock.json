@@ -1,4 +1,16 @@
 {
+  "development-dojo": {
+    "version": "1.0.0",
+    "source": "https://github.com/TejGandham/steward",
+    "tag": "development-dojo--v1.0.0",
+    "commit": "2d0ae97d91c12875e714e70d05adaf452e137bcf",
+    "tree": "638572e01c3f6ba51a0659703803426fd191ae02",
+    "pi": {
+      "skills": [
+        "skills"
+      ]
+    }
+  },
   "etch": {
     "version": "0.3.2",
     "source": "https://github.com/TejGandham/etch",

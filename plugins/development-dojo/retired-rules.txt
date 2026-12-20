@@ -1,0 +1,3 @@
+# Rule ids that no pack uses any more. An id is never used again, and its
+# prefix stays with the pack that had it.
+# One per line: <id> <pack>
