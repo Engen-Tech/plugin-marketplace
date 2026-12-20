@@ -37,6 +37,11 @@
       "source": "./plugins/steward-doc-gardner"
     },
     {
+      "name": "steward-kaizen",
+      "description": "Turns repeated PACK-OVERRIDE markers into better stack packs: adds rules to a repo's own packs, proposes every other change, and notices a rule that was changed by hand.",
+      "source": "./plugins/steward-kaizen"
+    },
+    {
       "name": "steward-orchestration",
       "description": "Primary and secondary session roles for multi-session initiatives on Claude Code, with a shared registry of who directs whom.",
       "source": "./plugins/steward-orchestration"

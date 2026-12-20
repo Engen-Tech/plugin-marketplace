@@ -1,0 +1,20 @@
+{
+  "name": "steward-kaizen",
+  "version": "1.0.0",
+  "description": "Turns repeated PACK-OVERRIDE markers into better stack packs: adds rules to a repo's own packs, proposes every other change, and notices a rule that was changed by hand.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "homepage": "https://engen.tech",
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "stack-packs",
+    "code-review",
+    "rules"
+  ],
+  "skills": [
+    "skills/"
+  ]
+}

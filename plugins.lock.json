@@ -77,6 +77,18 @@
       ]
     }
   },
+  "steward-kaizen": {
+    "version": "1.0.0",
+    "source": "https://github.com/TejGandham/steward",
+    "tag": "steward-kaizen--v1.0.0",
+    "commit": "d81ebd3564b476026f424d6344430b95019d6816",
+    "tree": "2281ade409b1b275f984064e9b02e5313c646220",
+    "pi": {
+      "skills": [
+        "skills"
+      ]
+    }
+  },
   "steward-orchestration": {
     "version": "1.0.3",
     "source": "https://github.com/TejGandham/steward",

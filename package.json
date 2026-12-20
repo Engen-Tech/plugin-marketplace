@@ -21,7 +21,8 @@
       "./plugins/etch/skills",
       "./plugins/plainlanguage/skills",
       "./plugins/steward-delegation/pi/skills",
-      "./plugins/steward-doc-gardner/skills"
+      "./plugins/steward-doc-gardner/skills",
+      "./plugins/steward-kaizen/skills"
     ],
     "subagents": {
       "agents": [
