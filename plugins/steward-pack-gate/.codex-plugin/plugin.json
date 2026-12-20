@@ -1,0 +1,33 @@
+{
+  "name": "steward-pack-gate",
+  "version": "1.0.0",
+  "description": "Asks for a stack-pack review of changed files before the agent finishes a turn or runs a command that the repo names. Optional: a repo switches it on with one file.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "stack-packs",
+    "review",
+    "hooks"
+  ],
+  "skills": "./skills/",
+  "hooks": "./codex/hooks.json",
+  "interface": {
+    "displayName": "Steward Pack Gate",
+    "shortDescription": "Ask for a pack review of changed files.",
+    "longDescription": "In a repo with a gate file, hooks notice changed files and ask for a review against the stack packs the repo names, before the agent finishes or runs a command such as a push. The hooks run after hook trust review.",
+    "developerName": "Engen Inc.",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://engen.tech",
+    "brandColor": "#B7364A",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

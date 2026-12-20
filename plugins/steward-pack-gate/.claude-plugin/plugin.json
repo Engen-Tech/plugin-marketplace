@@ -1,0 +1,18 @@
+{
+  "name": "steward-pack-gate",
+  "displayName": "Steward Pack Gate",
+  "description": "Asks for a stack-pack review of changed files before the agent finishes a turn or runs a command that the repo names. Optional: a repo switches it on with one file.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "homepage": "https://engen.tech",
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "stack-packs",
+    "review",
+    "hooks"
+  ]
+}

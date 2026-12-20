@@ -65,6 +65,18 @@
       "category": "Productivity"
     },
     {
+      "name": "steward-pack-gate",
+      "source": {
+        "source": "local",
+        "path": "./plugins/steward-pack-gate"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "steward-prose-gate",
       "source": {
         "source": "local",

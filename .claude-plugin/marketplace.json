@@ -42,6 +42,11 @@
       "source": "./plugins/steward-orchestration"
     },
     {
+      "name": "steward-pack-gate",
+      "description": "Asks for a stack-pack review of changed files before the agent finishes a turn or runs a command that the repo names. Optional: a repo switches it on with one file.",
+      "source": "./plugins/steward-pack-gate"
+    },
+    {
       "name": "steward-prose-gate",
       "description": "Blocks a reply or a gh pr create/edit body that reads like AI-generated text, and asks for a plain-language revision.",
       "source": "./plugins/steward-prose-gate"

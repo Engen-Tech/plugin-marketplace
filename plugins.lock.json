@@ -81,6 +81,14 @@
     "tree": "4f735dc755e79b31e849aa6c5d34ecd8bb3b10e9",
     "pi": {}
   },
+  "steward-pack-gate": {
+    "version": "1.0.0",
+    "source": "https://github.com/TejGandham/steward",
+    "tag": "steward-pack-gate--v1.0.0",
+    "commit": "2d0ae97d91c12875e714e70d05adaf452e137bcf",
+    "tree": "fafd6d08fe41849ca76ad93748731c02ba33ca53",
+    "pi": {}
+  },
   "steward-prose-gate": {
     "version": "1.0.2",
     "source": "https://github.com/TejGandham/steward",
