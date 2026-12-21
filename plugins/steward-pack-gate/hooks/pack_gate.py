@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """steward-pack-gate: asks for a pack review of changed files.
 
-Harness hooks call `pack_gate.py <claude|codex> <session-start|pre-tool|stop>`
+Harness hooks call `pack_gate.py <claude|codex|copilot|pi> <session-start|pre-tool|stop>`
 with a JSON payload on stdin. A hook prints at most one JSON object, always
 exits 0 and fails open. An unknown harness or mode exits 2.
 
@@ -23,6 +23,7 @@ import re
 import shlex
 import sys
 import uuid
+from typing import Optional
 
 sys.dont_write_bytecode = True  # leave no files in the installed plugin
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +33,10 @@ import pack_gate_shell as shell  # noqa: E402
 
 NAME = "steward-pack-gate"
 SCRIPT = os.path.abspath(__file__)
-CONFIG_DIRS = {"claude": ("CLAUDE_CONFIG_DIR", ".claude"), "codex": ("CODEX_HOME", ".codex")}
+# PACK-OVERRIDE(py.3): gate_is_on reads the variable each entry names, as it does for Claude Code
+# and Codex; a settings object for one lookup would only wrap os.environ.
+CONFIG_DIRS = {"claude": ("CLAUDE_CONFIG_DIR", ".claude"), "codex": ("CODEX_HOME", ".codex"),
+               "copilot": ("COPILOT_HOME", ".copilot"), "pi": ("PI_CODING_AGENT_DIR", ".pi/agent")}
 BLOCKS_PER_TURN = 3
 FILES_SHOWN = 20
 # Codex cuts hook text at about 2,500 tokens, Claude Code at 10,000 characters.
@@ -162,13 +166,17 @@ STORE = files.Store(os.environ)
 class Call:
     """One hook call."""
 
-    def __init__(self, harness, payload):
+    def __init__(self, harness: str, payload: dict) -> None:
         self.harness, self.payload = harness, payload
         cwd = payload.get("cwd")
         self.cwd = cwd if isinstance(cwd, str) and cwd else os.getcwd()
         self.session_id = payload.get("session_id")
+        if harness == "copilot" and payload.get("parent_agent_id"):
+            # A Copilot subagent has its own session id. It answers to its main
+            # session, as on Claude Code, where both share one.
+            self.session_id = payload["parent_agent_id"]
         self.usable = isinstance(self.session_id, str) and bool(self.session_id)
-        self.from_subagent = harness == "claude" and bool(payload.get("agent_id"))
+        self.from_subagent = harness in ("claude", "copilot") and bool(payload.get("agent_id"))
 
     def roots(self):
         """The folders this session answers for, the current one first."""
@@ -208,8 +216,10 @@ def session_start(call):
     return None
 
 
-def pre_tool(call):
+def pre_tool(call: Call) -> Optional[dict]:
     tool_input = call.payload.get("tool_input")
+    if isinstance(tool_input, str):  # Copilot sends an edit as a bare patch
+        tool_input = {"patch": tool_input}
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     text = tool_input.get("command") if call.payload.get("tool_name") == "Bash" else None
     text = text if isinstance(text, str) else ""
@@ -252,14 +262,14 @@ def pre_tool(call):
     return deny(review_request(findings, "this command runs") + ignored()) if findings else None
 
 
-def named_paths(call, tool_input, text):
+def named_paths(call: Call, tool_input: dict, text: str) -> list:
     folders, paths = [call.cwd], []
     if text:
         try:
             folders, paths = shell.folders_and_paths(shell.parse(text), call.cwd)
         except (OSError, ValueError, RecursionError):
             pass  # go on with the folder the session runs in
-    for key in ("file_path", "notebook_path"):
+    for key in ("file_path", "notebook_path", "path"):  # Copilot names the file in "path"
         if isinstance(tool_input.get(key), str):
             paths.append(shell.resolve(call.cwd, tool_input[key]))
     for key in ("command", "input", "patch"):

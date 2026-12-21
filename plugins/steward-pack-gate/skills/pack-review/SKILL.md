@@ -72,4 +72,4 @@ python3 <script> accept <pack> "<reason>" <files or folders...>
 `<script>` depends on the harness:
 
 - Claude Code: `${CLAUDE_PLUGIN_ROOT}/hooks/pack_gate.py`
-- Codex has no variable for a plugin's folder in a skill. Take the folder of this `SKILL.md`, which Codex shows in its list of skills; the script is `../../hooks/pack_gate.py` from there.
+- Codex, GitHub Copilot and pi have no variable for a plugin's folder in a skill. Take the folder of this `SKILL.md`, which the harness shows when it lists or loads the skill; the script is `../../hooks/pack_gate.py` from there.

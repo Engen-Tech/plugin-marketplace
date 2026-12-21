@@ -1,6 +1,6 @@
 {
   "name": "steward-pack-gate",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Asks for a stack-pack review of changed files before the agent finishes a turn or runs a command that the repo names. Optional: a repo switches it on with one file.",
   "author": {
     "name": "Engen Inc.",

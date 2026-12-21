@@ -1,0 +1,21 @@
+{
+  "name": "steward-pack-gate",
+  "version": "1.1.0",
+  "description": "Asks for a stack-pack review of changed files before the agent finishes a turn or runs a command that the repo names. Optional: a repo switches it on with one file.",
+  "author": {
+    "name": "Engen Inc.",
+    "url": "https://engen.tech"
+  },
+  "homepage": "https://engen.tech",
+  "repository": "https://github.com/tejgandham/steward",
+  "license": "UNLICENSED",
+  "keywords": [
+    "stack-packs",
+    "review",
+    "hooks"
+  ],
+  "skills": [
+    "skills/"
+  ],
+  "hooks": "copilot/hooks.json"
+}

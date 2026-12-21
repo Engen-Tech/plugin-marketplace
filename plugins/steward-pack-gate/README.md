@@ -4,7 +4,7 @@ steward-pack-gate makes sure that an agent reviews its changes against the stack
 
 The gate notices changed files when the agent ends a turn. If nobody has reviewed that version, it sends the agent back to do the review. It can also hold commands, such as a push or a deploy, until the review is done. It works in any folder, with or without git.
 
-It runs on Claude Code and Codex. pi and GitHub Copilot are not supported yet.
+It runs on Claude Code, Codex, GitHub Copilot and pi.
 
 It is optional twice: you install the plugin, and a repo switches it on with a file. Nothing happens in a repo without that file.
 
@@ -35,6 +35,15 @@ Codex runs the hooks only after you trust them:
 3. Do both steps again after each update of the plugin.
 
 Until the hooks are trusted there is no gate, and `codex exec` gives no warning.
+
+GitHub Copilot:
+
+```
+copilot plugin marketplace add Engen-Tech/plugin-marketplace
+copilot plugin install steward-pack-gate@engen-tech
+```
+
+pi gets it with the marketplace package: `pi install git:github.com/Engen-Tech/plugin-marketplace`.
 
 ## Switch it on in a repo
 
@@ -73,7 +82,7 @@ A review covers the content, not the path. A renamed file, or reviewed work that
 - **`accept`** settles a version without a review, for a change that is not the agent's own or a pack that is not installed.
 - **Background agents** on Claude Code: the finish goes through while they run.
 
-Each finish that goes through with open files shows you one line with the files and the reason. `codex exec` does not print that line, so the agent is also told to say it in its reply.
+Each finish that goes through with open files shows you one line with the files and the reason. `codex exec`, `pi -p` and GitHub Copilot do not show that line, so the agent is also told to say it in its reply.
 
 To switch the gate off on one machine, write `off` to `<config>/steward-pack-gate/gate`:
 
@@ -81,7 +90,7 @@ To switch the gate off on one machine, write `off` to `<config>/steward-pack-gat
 mkdir -p ~/.claude/steward-pack-gate && echo off > ~/.claude/steward-pack-gate/gate
 ```
 
-`<config>` is `$CLAUDE_CONFIG_DIR` or `~/.claude` on Claude Code, and `$CODEX_HOME` or `~/.codex` on Codex. Without that file, the environment variable `STEWARD_PACK_GATE` (`on` or `off`) counts. The default is on.
+`<config>` is `$CLAUDE_CONFIG_DIR` or `~/.claude` on Claude Code, `$CODEX_HOME` or `~/.codex` on Codex, `$COPILOT_HOME` or `~/.copilot` on GitHub Copilot, and `$PI_CODING_AGENT_DIR` or `~/.pi/agent` on pi. Without that file, the environment variable `STEWARD_PACK_GATE` (`on` or `off`) counts. The default is on.
 
 ## Limits
 
@@ -92,7 +101,9 @@ mkdir -p ~/.claude/steward-pack-gate && echo off > ~/.claude/steward-pack-gate/g
 - `before` does not see a command inside a script, a variable, `bash -c`, `$((...))` or a `case` within `$(...)`. An edit made inside the command's own `$(...)` is not seen either. It checks the files as they are now, not the commits that a push sends.
 - Two sessions in one folder see each other's edits. Both may be asked, a review by either one counts for both, and a `pause` is used up by whichever finishes first.
 - A review counts only on the machine where it was made. It stays valid for 90 days, also when the pack gains a rule.
-- If the script fails, takes longer than 30 seconds or `python3` is missing, the agent goes on. The first look at a session's files reads all gated files: about 0.2 seconds for 1,800 files, and about 8 seconds for 34,000.
+- If the script fails, takes longer than 30 seconds or `python3` is missing, the agent goes on. GitHub Copilot is the exception: when a hook cannot start, for example without `python3`, it denies the call, so every shell command and edit is denied.
+- On pi, the gate does not load in the children of pi-subagents. Their `before` commands and their finish are not checked. Their edits are, when the main agent finishes, in the folders that the main session answers for.
+- A subagent's finish is never checked. On Claude Code and GitHub Copilot its `before` commands are checked against its main session. On Copilot, a subagent started by another subagent names that subagent as its parent, so its `before` commands are not held back by the main session's open files. The first look at a session's files reads all gated files: about 0.2 seconds for 1,800 files, and about 8 seconds for 34,000.
 
 Fingerprints and settled versions are in `${XDG_STATE_HOME:-~/.local/state}/steward-pack-gate/`. The agent's commands write to `.steward/inbox/` in the repo, which ignores itself in git; the next hook empties it. They sign what they write with a key from the state folder, so files that a repo or a pull request brings along do not count; the gate names them when it asks. The agent needs to read that folder: a sandbox that hides it makes the commands fail with the cause. `.steward` and `.steward/inbox` must be real folders: the gate does not use an inbox behind a link.
 
@@ -100,5 +111,8 @@ Fingerprints and settled versions are in `${XDG_STATE_HOME:-~/.local/state}/stew
 
 ```
 python3 -m unittest discover -s plugins/steward-pack-gate/tests
+node --test 'plugins/steward-pack-gate/tests/pi/*.test.mjs'
 claude --plugin-dir /path/to/steward/plugins/steward-pack-gate
+copilot --plugin-dir /path/to/steward/plugins/steward-pack-gate
+pi -e /path/to/steward/plugins/steward-pack-gate/pi/extensions/steward-pack-gate/index.ts
 ```
