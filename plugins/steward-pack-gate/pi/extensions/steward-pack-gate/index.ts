@@ -10,23 +10,50 @@
  *
  * The interpreter is $STEWARD_PACK_GATE_PYTHON, else python3.
  *
- * pi-subagents' background runner sets PI_SUBAGENT_CHILD=1, so this file registers nothing in a
- * child: a child's edits are seen when the main session finishes its turn.
+ * Children of pi-subagents are checked by child.ts. A main session has pi-subagents load that file
+ * in every local child. pi-subagents' background runner sets PI_SUBAGENT_CHILD=1, and this file
+ * registers nothing there.
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const HOOK_SCRIPT = resolve(PLUGIN_ROOT, "hooks", "pack_gate.py");
+/** This plugin's extension for pi-subagents child sessions: see child.ts. */
+export const CHILD_EXTENSION = resolve(dirname(fileURLToPath(import.meta.url)), "child.ts");
+/**
+ * Environment variable that names the main session to its children: the id this file sends to the
+ * script. A child started in this process reads it here, and a background child's process inherits it.
+ * One session of a process owns it, from its start to its shutdown: see requireInChildren.
+ */
+export const MAIN_SESSION_ENV = "STEWARD_PACK_GATE_PI_MAIN";
 /** Kill time for one hook call. */
 export const HOOK_TIMEOUT_MS = 30_000;
 
 const PACK_GATE_MESSAGE_TYPE = "steward-pack-gate";
 /** pi tool name to the Claude tool name the script expects. */
 const TOOL_NAMES: Record<string, string> = { bash: "Bash", edit: "Edit", write: "Write" };
+/** The tool pi-subagents registers; its source record gives the package's folder. */
+const SUBAGENT_TOOL = "subagent";
+/** The name pi-subagents shows for child.ts. */
+const CHILD_ID = "steward-pack-gate";
+/**
+ * pi-subagents takes one registration of child extensions per main session, and a second one
+ * throws. Steward plugins share that one through this table, which every copy of a plugin in the
+ * process finds by the same key: main session id to each plugin's child file and the registration
+ * that holds them all. A plugin adds its file, drops the registration and registers the whole list.
+ */
+const CHILD_SLOTS = Symbol.for("steward.pi.child-extensions.v1");
+
+interface ChildSlot {
+	/** Plugin name to that plugin's child extension file. */
+	files: Map<string, string>;
+	registration?: { dispose(): void };
+}
 
 type HookOutput = Record<string, any> | undefined;
 
@@ -87,6 +114,64 @@ export function runHook(
 	});
 }
 
+/** The script's payload fields for a pi tool call. Undefined for a tool the gate does not watch. */
+export function toolCallFields(event: { toolName: string; input?: unknown }): Record<string, unknown> | undefined {
+	const toolName = TOOL_NAMES[event.toolName];
+	if (!toolName) return undefined;
+	const input = (event.input ?? {}) as Record<string, unknown>;
+	return { tool_name: toolName, tool_input: toolName === "Bash" ? { command: input.command } : { file_path: input.path } };
+}
+
+/** pi's result for the script's answer to `pre-tool`: a blocked call on a deny. */
+export function toolCallResult(output: HookOutput): { block: true; reason: string } | undefined {
+	const decision = output?.hookSpecificOutput;
+	if (decision?.permissionDecision !== "deny") return undefined;
+	return { block: true, reason: String(decision.permissionDecisionReason ?? "steward pack gate") };
+}
+
+function childSlots(): Map<string, ChildSlot> {
+	const host = globalThis as unknown as Record<symbol, Map<string, ChildSlot> | undefined>;
+	return (host[CHILD_SLOTS] ??= new Map());
+}
+
+/**
+ * Makes this session the one that answers for the children of this process: it names itself in the
+ * environment (`gateId`, the id this file sends to the script) and has pi-subagents load child.ts in
+ * every local child. Does nothing while another session of this process holds a slot: this file then
+ * runs in a child that lists the extension, or in a second main session, and the children stay with
+ * the first one. Throws when pi-subagents is there and the registration fails.
+ */
+async function requireInChildren(pi: ExtensionAPI, session: string, gateId: string): Promise<void> {
+	const slots = childSlots();
+	if ([...slots.keys()].some((id) => id !== session)) return;
+	// Also without pi-subagents: a pi started from another pi's shell inherits that one's value.
+	process.env[MAIN_SESSION_ENV] = gateId;
+	const tool = pi.getAllTools().find((candidate) => candidate.name === SUBAGENT_TOOL);
+	if (!tool) return;
+	const api = createRequire(join(tool.sourceInfo.baseDir, "package.json")).resolve("pi-subagents/required-child-extensions");
+	const { registerRequiredChildExtensions } = await import(pathToFileURL(api).href);
+	const slot = slots.get(session) ?? { files: new Map() };
+	slots.set(session, slot);
+	slot.files.set(CHILD_ID, CHILD_EXTENSION);
+	slot.registration?.dispose();
+	slot.registration = undefined;
+	slot.registration = registerRequiredChildExtensions({
+		sessionId: session,
+		extensions: [...slot.files].map(([id, path]) => ({ id, path })),
+	});
+}
+
+/**
+ * Drops the session's registration and the name it gave in the environment. Every steward plugin of
+ * a session shuts down with it.
+ */
+function releaseChildren(session: string, gateId: string): void {
+	const slots = childSlots();
+	slots.get(session)?.registration?.dispose();
+	slots.delete(session);
+	if (process.env[MAIN_SESSION_ENV] === gateId) delete process.env[MAIN_SESSION_ENV];
+}
+
 /**
  * The script's `source` for a pi start reason. The script takes files changed while a known session
  * was closed as its new starting point on "resume"; `startup` can be a continued session (`pi -c`),
@@ -127,6 +212,7 @@ export default function packGate(pi: ExtensionAPI): void {
 	if (process.env.PI_SUBAGENT_CHILD === "1") return;
 
 	let warnedMissingPython = false;
+	let warnedChildren = false;
 
 	async function gate(mode: string, fields: Record<string, unknown>, ctx: ExtensionContext): Promise<HookOutput> {
 		const payload = { session_id: sessionId(ctx), cwd: ctx.cwd, ...fields };
@@ -144,23 +230,33 @@ export default function packGate(pi: ExtensionAPI): void {
 		} catch {
 			// fail open
 		}
+		try {
+			await requireInChildren(pi, ctx.sessionManager.getSessionId(), sessionId(ctx));
+		} catch (error) {
+			// fail open: the children run unchecked, as they do without this registration
+			if (ctx.hasUI && !warnedChildren) {
+				warnedChildren = true;
+				const cause = error instanceof Error ? error.message : String(error);
+				ctx.ui.notify(`steward-pack-gate: pi subagents are not checked (${cause}).`, "warning");
+			}
+		}
+	});
+
+	pi.on("session_shutdown", (_event, ctx) => {
+		try {
+			releaseChildren(ctx.sessionManager.getSessionId(), sessionId(ctx));
+		} catch {
+			// nothing to release
+		}
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
 		try {
-			const toolName = TOOL_NAMES[event.toolName];
-			if (!toolName) return undefined;
-			const input = (event.input ?? {}) as Record<string, unknown>;
-			const toolInput = toolName === "Bash" ? { command: input.command } : { file_path: input.path };
-			const output = await gate("pre-tool", { tool_name: toolName, tool_input: toolInput }, ctx);
-			const decision = output?.hookSpecificOutput;
-			if (decision?.permissionDecision === "deny") {
-				return { block: true, reason: String(decision.permissionDecisionReason ?? "steward pack gate") };
-			}
+			const fields = toolCallFields(event);
+			return fields && toolCallResult(await gate("pre-tool", fields, ctx));
 		} catch {
-			// fail open: pi blocks a tool when its handler throws
+			return undefined; // fail open: pi blocks a tool when its handler throws
 		}
-		return undefined;
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
