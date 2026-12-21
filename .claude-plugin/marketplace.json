@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "development-dojo",
-      "description": "Stack packs for software development: short rule sets with a review checklist for Python, FastAPI, Go naming, Vue, and writing less code.",
+      "description": "Stack packs for software development: short rule sets with a review checklist for Python, FastAPI, Go naming, Go with htmx, Vue, Angular, and writing less code.",
       "source": "./plugins/development-dojo"
     },
     {

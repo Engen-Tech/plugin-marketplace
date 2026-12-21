@@ -1,7 +1,7 @@
 {
   "name": "development-dojo",
-  "version": "1.0.0",
-  "description": "Stack packs for software development: short rule sets with a review checklist for Python, FastAPI, Go naming, Vue, and writing less code.",
+  "version": "1.1.0",
+  "description": "Stack packs for software development: short rule sets with a review checklist for Python, FastAPI, Go naming, Go with htmx, Vue, Angular, and writing less code.",
   "author": {
     "name": "Engen Inc.",
     "url": "https://engen.tech"
@@ -14,7 +14,9 @@
     "code-review",
     "python",
     "go",
-    "vue"
+    "vue",
+    "htmx",
+    "angular"
   ],
   "skills": [
     "skills/"

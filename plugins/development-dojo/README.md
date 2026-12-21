@@ -10,7 +10,9 @@ Short rule sets for writing and reviewing code. Each one is a skill, called a st
 | `python-stack-pack` | Python files and Python dependencies | `py.1` to `py.5` |
 | `python-fastapi-stack-pack` | Code that uses FastAPI or Pydantic | `fapi.1` to `fapi.3` |
 | `go-naming-stack-pack` | Names in Go code: packages, files, identifiers, receivers, errors | `goname.1` to `goname.18` |
+| `go-htmx-stack-pack` | Go web apps that serve htmx: handlers, templates and htmx settings | `htmx.1` to `htmx.9` |
 | `vue-stack-pack` | Vue components and composables | `vue.1` to `vue.9` |
+| `angular-stack-pack` | Angular components, directives, pipes, services and templates | `ng.1` to `ng.6` |
 
 The agent picks packs from their descriptions. With [steward-delegation](https://github.com/Engen-Tech/plugin-marketplace) installed, the main agent and its subagents are also told to load the packs that match the work and to check it against the checklists before they report.
 
