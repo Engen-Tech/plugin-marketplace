@@ -17,7 +17,7 @@ Add the marketplace once in your coding tool, then install only the plugins your
 | [`steward-orchestration`](plugins/steward-orchestration/README.md) | Coordinates primary and secondary roles across multiple Claude Code sessions working on one initiative, backed by a shared registry. | Claude Code | Proprietary |
 | [`steward-prose-gate`](plugins/steward-prose-gate/README.md) | Blocks agent replies and `gh pr create`/`gh pr edit` pull request bodies that read like AI-generated text or contain banned phrases, and asks for a plain-language revision. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
 | [`development-dojo`](plugins/development-dojo/README.md) | Stack packs: short rule sets with a review checklist that agents load while they write or review code. Covers writing less code, Python, FastAPI, Go naming, and Vue. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
-| [`steward-pack-gate`](plugins/steward-pack-gate/README.md) | Asks the agent to review changed files against the stack packs your repository names, before it finishes or runs a command such as a push. A repository switches it on with one file. | Claude Code, Codex | Proprietary |
+| [`steward-pack-gate`](plugins/steward-pack-gate/README.md) | Asks the agent to review changed files against the stack packs your repository names, before it finishes or runs a command such as a push. A repository switches it on with one file. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
 | [`steward-doc-gardner`](plugins/steward-doc-gardner/README.md) | Corrects documentation that no longer matches the code. A script writes the edits and refuses to change dated notes, plans, decisions, and changelogs. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
 | [`steward-kaizen`](plugins/steward-kaizen/README.md) | Improves stack packs from overrides that keep coming back: adds missing rules to a repository's own packs and proposes every other change. Never loosens or removes a rule. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
 | [`plainlanguage`](plugins/plainlanguage/skills/plainlanguage/SKILL.md) | Plain-language writing and editing skill for prose readers must act on, plus the ASD-STE100 controlled register for procedures and runbooks. | Claude Code, GitHub Copilot, Codex, pi | Proprietary |
@@ -32,7 +32,7 @@ Install only the plugins that match your workflow.
 | Plain-language writing and prose checks | `plainlanguage`, `steward-prose-gate` |
 | Subagent delegation | `plainlanguage`, `steward-delegation` (add `steward-prose-gate` to enforce plain prose on replies and pull requests) |
 | Multi-session orchestration (Claude Code) | `plainlanguage`, `steward-delegation`, `steward-prose-gate`, `steward-orchestration` |
-| Coding rules for agents | `development-dojo`, `steward-delegation` (add `steward-pack-gate` on Claude Code or Codex to make the review certain) |
+| Coding rules for agents | `development-dojo`, `steward-delegation` (add `steward-pack-gate` to make the review certain) |
 | Stack packs that learn from repeated overrides | `steward-kaizen`, with `development-dojo` or your repository's own packs |
 | Documentation that keeps up with the code | `steward-doc-gardner` |
 | Parallel worktree delivery | `hatch` |
@@ -87,9 +87,11 @@ copilot plugin install etch@engen-tech
 copilot plugin install development-dojo@engen-tech
 copilot plugin install steward-doc-gardner@engen-tech
 copilot plugin install steward-kaizen@engen-tech
+copilot plugin install steward-pack-gate@engen-tech
 ```
 
-- **Do not install unsupported plugins.** Copilot reads the same `.claude-plugin/marketplace.json` catalog as Claude Code, so it also lists `steward-orchestration` and `steward-pack-gate`. Neither runs on Copilot.
+- **Do not install unsupported plugins.** Copilot reads the same `.claude-plugin/marketplace.json` catalog as Claude Code, so it also lists `steward-orchestration`, which does not run on Copilot.
+- **Prerequisite for `steward-pack-gate`:** `python3` on `PATH`. Without it, Copilot denies every shell command and edit while the plugin is installed.
 - **Prerequisites for `hatch`:** git 2.23 or newer, `uv`, and Python 3.11 or newer (`python3` on `PATH`).
 - **Prerequisites for `steward-doc-gardner` and `steward-kaizen`:** Python 3.9 or newer (`python3` on `PATH`).
 - **Prerequisites for `etch`:** `uv` on `PATH` and `GOOGLE_API_KEY` set in your environment (or MAI/OpenRouter credentials; see [plugins/etch/install.md](plugins/etch/install.md)).
@@ -122,7 +124,7 @@ pi install npm:pi-subagents
 pi install git:github.com/Engen-Tech/plugin-marketplace
 ```
 
-`pi install` installs the full pi package (`development-dojo`, `etch` skill, `hatch`, `plainlanguage`, `steward-delegation`, `steward-doc-gardner`, `steward-kaizen`, and `steward-prose-gate`).
+`pi install` installs the full pi package (`development-dojo`, `etch` skill, `hatch`, `plainlanguage`, `steward-delegation`, `steward-doc-gardner`, `steward-kaizen`, `steward-pack-gate`, and `steward-prose-gate`).
 
 - **Additional step for `etch`:** pi packages cannot register MCP servers automatically. Add the `etch` server entry to `~/.pi/agent/mcp.json` by following [plugins/etch/docs/how-to/pi.md](plugins/etch/docs/how-to/pi.md).
 - **Prerequisites for `hatch`:** git 2.23 or newer, `uv`, Python 3.11 or newer, and Node `>=22.19.0`. Its tools and skills activate only in projects you have trusted.
