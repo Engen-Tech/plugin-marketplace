@@ -2,7 +2,7 @@
   "name": "steward-delegation",
   "displayName": "Steward Delegation",
   "description": "Delegation edict for Claude Code: when delegating pays, seven pinned subagent profiles chosen by task complexity, and a gate that checks long runs of direct edits on the main thread.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": {
     "name": "Engen Inc.",
     "url": "https://engen.tech"

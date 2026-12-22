@@ -101,14 +101,17 @@ empty roles and a single ``facts-invalid`` or ``internal-error`` finding, so
 session start can fail open.
 
 Sources mirrored (pi 1.1.0 at PI=.../releases/1.1.0/node_modules, and
-pi-subagents 0.83.0 at PS=~/.pi/agent/npm/node_modules/pi-subagents) are
+pi-subagents 0.91.0 at PS=~/.pi/agent/npm/node_modules/pi-subagents) are
 cited beside the code that mirrors them.
 """
+
+from __future__ import annotations
 
 import json
 import os
 import re
 import unicodedata
+from collections.abc import Iterable
 from pathlib import Path
 
 ROLES = ("coder", "deep-reasoner", "reviewer", "researcher", "writer", "mechanic", "top-reviewer")
@@ -137,7 +140,7 @@ MAX_SOURCE_CHARS = 512
 MAX_KEY_CHARS = 64
 
 # Old runtime names. pi-subagents config keys use canonical names only
-# (PS/docs/agents.md:417), so overrides under these keys no longer apply.
+# (PS/docs/agents.md:490), so overrides under these keys no longer apply.
 STALE_KEYS = {
     "steward.coder-opus-medium": "coder",
     "steward.deep-reasoner-opus-xhigh": "deep-reasoner",
@@ -170,7 +173,7 @@ BY_MAIN_FIELDS = {"model", "thinking"}
 
 DEFAULT_AGENTS_DIR = Path(__file__).resolve().parent.parent / "pi" / "agents"
 
-# Agent discovery (PS/src/agents/agents.js:1627-1637,1704-1774).
+# Agent discovery (PS/src/agents/agents.js:1736-1746,1813-1883).
 DISCOVERY_PRUNED_DIR_NAMES = {".git", "node_modules", ".pi", "sync-backups"}
 MAX_DISCOVERY_FILES = 5000
 
@@ -197,14 +200,14 @@ def clamp_thinking(level, supported):
 
 def glob_match(text, pattern):
     """Only `*` is special, case-insensitive, whole string. Mirrors
-    pi-subagents globToRegExp (PS/src/runs/shared/model-scope.js:22-25)."""
+    pi-subagents globToRegExp (PS/src/runs/shared/model-scope.js:19-22)."""
     regex = "^" + ".*".join(re.escape(part) for part in pattern.split("*")) + "$"
     return re.match(regex, text, re.IGNORECASE) is not None
 
 
 def split_level(text):
     """Split a known `:level` suffix, as pi-subagents applyThinkingSuffix does
-    (PS/src/runs/shared/child-tool-plan.js:48-57). An unknown suffix stays
+    (PS/src/runs/shared/child-tool-plan.js:47-56). An unknown suffix stays
     part of the id."""
     base, sep, tail = text.rpartition(":")
     if sep and tail in THINKING_LEVELS and base:
@@ -213,7 +216,7 @@ def split_level(text):
 
 
 def normalize_segment(text):
-    """pi-subagents normalizeModelSegment (PS/src/runs/shared/model-resolution.js:70-76):
+    """pi-subagents normalizeModelSegment (PS/src/runs/shared/model-resolution.js:68-74):
     case-fold, dots and underscores to dashes, collapse and trim dashes."""
     text = re.sub(r"[._]+", "-", text.lower())
     text = re.sub(r"-+", "-", text)
@@ -225,7 +228,7 @@ def _plausible_date(year, month, day):
 
 
 def _strip_date(segment):
-    """stripTrailingDateStamp (model-resolution.js:84-93)."""
+    """stripTrailingDateStamp (model-resolution.js:82-90)."""
     match = re.fullmatch(r"(.*)-(\d{4})-(\d{2})-(\d{2})", segment)
     if match and _plausible_date(*match.groups()[1:]):
         return match.group(1)
@@ -239,18 +242,20 @@ def _full(entry):
     return "%s/%s" % (entry["provider"], entry["id"])
 
 
-def _registered(provider, available):
+def _registered(provider, available, known):
+    """isRegisteredProvider (model-resolution.js:91-95): a provider with an
+    available model, or one Pi knows (knownModelProviders, :97-100)."""
     norm = normalize_segment(provider)
-    return any(normalize_segment(entry["provider"]) == norm for entry in available)
+    return any(normalize_segment(name) == norm for name in [entry["provider"] for entry in available] + list(known))
 
 
-def _split_qualified(base, available):
-    """splitQualifiedModelQuery (model-resolution.js:103-122): a `/`, `:` or
+def _split_qualified(base, available, known):
+    """splitQualifiedModelQuery (model-resolution.js:106-126): a `/`, `:` or
     `.` prefix is a provider only when it names a registered provider."""
     index = base.find("/")
     if index != -1:
         part = base[:index]
-        if _registered(part, available):
+        if _registered(part, available, known):
             return normalize_segment(part), base[index + 1:]
         return None, base
     for separator in (":", "."):
@@ -258,14 +263,14 @@ def _split_qualified(base, available):
         if index <= 0:
             continue
         part = base[:index]
-        if _registered(part, available):
+        if _registered(part, available, known):
             return normalize_segment(part), base[index + 1:]
     return None, base
 
 
-def _fuzzy_resolve(base, available, preferred):
-    """fuzzyResolveModel (model-resolution.js:166-185)."""
-    query_provider, raw_id = _split_qualified(base, available)
+def _fuzzy_resolve(base, available, preferred, known):
+    """fuzzyResolveModel (model-resolution.js:167-190)."""
+    query_provider, raw_id = _split_qualified(base, available, known)
     query_id = normalize_segment(raw_id)
     query_no_date = _strip_date(query_id)
     candidates = []
@@ -286,12 +291,12 @@ def _fuzzy_resolve(base, available, preferred):
     return _full(candidates[0]) if len(candidates) == 1 else None
 
 
-def _resolve_base(base, available, preferred):
-    """resolveBaseModelCandidate (model-resolution.js:134-151)."""
+def _resolve_base(base, available, preferred, known):
+    """resolveBaseModelCandidate (model-resolution.js:138-155)."""
     for entry in available:
         if _full(entry) == base:
             return base
-    query_provider, _ = _split_qualified(base, available)
+    query_provider, _ = _split_qualified(base, available, known)
     if query_provider is None:
         exact = [entry for entry in available if entry["id"] == base]
         if preferred:
@@ -300,7 +305,7 @@ def _resolve_base(base, available, preferred):
                     return _full(entry)
         if len(exact) == 1:
             return _full(exact[0])
-    fuzzy = _fuzzy_resolve(base, available, preferred)
+    fuzzy = _fuzzy_resolve(base, available, preferred, known)
     if fuzzy or query_provider is None:
         return fuzzy
     query_id = normalize_segment(base)
@@ -309,19 +314,21 @@ def _resolve_base(base, available, preferred):
     return _full(matches[0]) if len(matches) == 1 else None
 
 
-def resolve_subagent_model(model, available, preferred):
-    """resolveSubagentModelCandidate (model-resolution.js:212-220), matching
-    only `getAvailable()` models (PS/src/runs/foreground/subagent-executor.js:1075).
+def resolve_subagent_model(model: str, available: list[dict], preferred: str | None,
+                           known: Iterable[str]) -> str | None:
+    """resolveSubagentModelCandidate (model-resolution.js:214-223), matching
+    only `getAvailable()` models; `known` is every provider in Pi's registry,
+    available or not (PS/src/runs/foreground/subagent-executor.js:3899-3900).
     Returns the resolved `provider/id[:level]`, or None when pi-subagents
     would pass the raw string through to the child."""
     if not available:
         return model
-    whole = _resolve_base(model, available, preferred)
+    whole = _resolve_base(model, available, preferred, known)
     if whole:
         return whole
     base, level = split_level(model)
     if level:
-        resolved = _resolve_base(base, available, preferred)
+        resolved = _resolve_base(base, available, preferred, known)
         if resolved:
             return "%s:%s" % (resolved, level)
     return None
@@ -329,7 +336,7 @@ def resolve_subagent_model(model, available, preferred):
 
 def agent_dir_from_env(env):
     """$PI_CODING_AGENT_DIR or ~/.pi/agent. Same result as pi-subagents
-    getAgentDir (PS/src/shared/utils.js:81-88). Inlined so the delegation
+    getAgentDir (PS/src/shared/utils.js:85-93). Inlined so the delegation
     hook (hooks/delegation_hook.py) can import this module without a cycle."""
     home = env.get("HOME") or os.path.expanduser("~")
     value = env.get("PI_CODING_AGENT_DIR")
@@ -352,7 +359,7 @@ def _home_dirs(env):
 
 def _walk_up(cwd, env):
     """Directories from cwd upward; the home directory ends the walk and is
-    not included (PS/src/agents/agents.js:582-661)."""
+    not included (PS/src/agents/agents.js:583-662)."""
     homes = _home_dirs(env)
     current = os.path.abspath(cwd)
     while True:
@@ -367,7 +374,7 @@ def _walk_up(cwd, env):
 
 def find_project_root(cwd, env):
     """Mirror pi-subagents findConfiguredProjectRoot
-    (PS/src/agents/agents.js:582-661): walk up from cwd; a directory with
+    (PS/src/agents/agents.js:583-662): walk up from cwd; a directory with
     `.pi` or `.agents` is a candidate; the home directory is never a project
     and ends the walk; `subagents.projectRootResolution` ("nearest" or
     "git-root") in a candidate's .pi/settings.json picks between them."""
@@ -586,7 +593,7 @@ _JS_NON_WS_RE = re.compile("[^%s]" % _JS_WS)
 _JS_LINE_START = "(?:\\A|(?<=[\n\r\u2028\u2029]))"
 _FM_KEY_RE = re.compile("^([A-Za-z0-9_-]+):[%s]*([^\n\r\u2028\u2029]*)\\Z" % _JS_WS)
 _FM_INDENT_RE = re.compile(_JS_LINE_START + "[ \t]+(?=[^%s])" % _JS_WS)
-# Keys whose quoted value may be a list of quoted names (PS/src/agents/frontmatter.js:129).
+# Keys whose quoted value may be a list of quoted names (PS/src/agents/frontmatter.js:117).
 _FM_NAME_LIST_KEYS = ("tools", "excludeTools", "mutationTools", "extensions", "subagentOnlyExtensions")
 # pi-subagents IDENTIFIER_PATTERN (PS/src/agents/identity.js:1).
 PACKAGE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*\Z")
@@ -597,7 +604,7 @@ def _js_trim(text):
 
 
 def _fold_block(block):
-    """foldBlock (PS/src/agents/frontmatter.js:11-38)."""
+    """foldBlock (PS/src/agents/frontmatter.js:8-35)."""
     folded, has_content, previous_more, blank_lines = "", False, False, 0
     for line in block.split("\n"):
         current = _JS_TRIM_END_RE.sub("", line)
@@ -616,8 +623,8 @@ def _fold_block(block):
     return _js_trim(folded)
 
 
-def parse_frontmatter(content):
-    """Mirror pi-subagents parseFrontmatter (PS/src/agents/frontmatter.js:75-161):
+def parse_frontmatter(content: str) -> dict[str, str]:
+    """Mirror pi-subagents parseFrontmatter (PS/src/agents/frontmatter.js:72-160):
     `key: value` lines at column 0, quotes stripped, and block values (an
     empty value, `|`, `|-`, `>` or `>-` followed by more-indented lines)
     joined with their common indent removed, folded for `>`."""
@@ -631,7 +638,16 @@ def parse_frontmatter(content):
     state = {"key": None, "lines": None, "indent": None, "folded": False, "literal": False}
 
     def flush():
-        raw = "\n".join(state["lines"])
+        """flushBlockLines (frontmatter.js:142-160)."""
+        lines = state["lines"]
+        if not state["folded"] and not state["literal"]:
+            # Drop exactly-empty edge lines, and every line from the first
+            # exactly-empty one after the last content line.
+            last = max((i for i, line in enumerate(lines) if _js_trim(line) != ""), default=-1)
+            end = lines.index("", last + 1) if "" in lines[last + 1:] else len(lines)
+            start = next((i for i, line in enumerate(lines) if line != ""), None)
+            lines = [] if start is None else lines[start:end]
+        raw = "\n".join(lines)
         match = _FM_INDENT_RE.search(raw)
         prefix = match.group(0) if match else ""
         if prefix:
@@ -651,8 +667,9 @@ def parse_frontmatter(content):
         # they neither end a pending block nor join its value.
         if trimmed.startswith("#") and not state["folded"] and not state["literal"]:
             continue
+        # Empty lines belong to any pending block.
         if state["key"] is not None and state["lines"] is not None and (
-                indent > (state["indent"] or 0) or ((state["folded"] or state["literal"]) and trimmed == "")):
+                indent > (state["indent"] or 0) or trimmed == ""):
             state["lines"].append(line)
             continue
         if state["key"] is not None and state["lines"] is not None:
@@ -1137,6 +1154,7 @@ class _Context:
         self.findings = findings
         self.catalog = {_full(m): m for m in models}
         self.available = [m for m in models if m["available"]]
+        self.known = sorted({m["provider"] for m in models})
         main = facts["main"]
         self.main = "%s/%s" % (main["provider"], main["id"]) if main else None
         self.main_provider = main["provider"] if main else None
@@ -1449,27 +1467,27 @@ def _dict_at(container, key):
 def _resolve_settings_model(ctx, value, preferred):
     """Resolve a settings model string the way pi-subagents does
     (resolve_subagent_model); an unresolved string is passed through raw
-    (PS/src/runs/shared/model-resolution.js:296-334)."""
-    resolved = resolve_subagent_model(value, ctx.available, preferred)
+    (PS/src/runs/shared/model-resolution.js:309-349)."""
+    resolved = resolve_subagent_model(value, ctx.available, preferred, ctx.known)
     return resolved or value
 
 
 def _effective_binding(ctx, role, frontmatter, fm_path, layers):
     """The binding pi-subagents will launch steward.<role> with.
 
-    Order mirrored from PS 0.83.0: defaults are applied to agents that lack
-    the field (applySubagentDefaults, PS/src/agents/agents.js:1195-1197;
-    defaultModel and defaultProvider :1101-1130, defaultThinking :1131-1148),
+    Order mirrored from PS: defaults are applied to agents that lack
+    the field (applySubagentDefaults, PS/src/agents/agents.js:1302-1304;
+    defaultModel and defaultProvider :1189-1218, defaultThinking :1219-1236),
     then the user override, then the project override, field by field
-    (applyCustomAgentOverrides, :1390-1403, "Apply user then project so
+    (applyCustomAgentOverrides, :1499-1512, "Apply user then project so
     project fields win"). Inside one settings file the provider-scoped entry
     for the parent provider layers over the plain agentOverrides entry
-    (selectProviderOverrides, :1089-1100, called at :2527,2532). `false`
-    clears a field (applyBuiltinOverride, :1253-1273). The agent's
+    (selectProviderOverrides, :1177-1188, called at :2625,2630). `false`
+    clears a field (applyBuiltinOverride, :1359-1379). The agent's
     modelProvider, else the parent provider, is the preferred provider for a
-    bare or fuzzy id (subagent-executor.js:2843,3182). An absent model or
+    bare or fuzzy id (subagent-executor.js:3059,3403,3909). An absent model or
     "inherit" means the parent session model
-    (PS/src/runs/shared/model-resolution.js:296-331)."""
+    (PS/src/runs/shared/model-resolution.js:309-349)."""
     name = "steward." + role
     user_sub, user_path, project_sub, project_path = layers
     model = frontmatter.get("model") or None
@@ -1534,7 +1552,7 @@ def _effective_binding(ctx, role, frontmatter, fm_path, layers):
         base, suffix = split_level(model.strip())
         if suffix:
             # A model's own :level suffix wins over the thinking field
-            # (applyThinkingSuffix, PS/src/runs/shared/child-tool-plan.js:48-57).
+            # (applyThinkingSuffix, PS/src/runs/shared/child-tool-plan.js:47-56).
             thinking, thinking_src = suffix, dict(model_src)
         requested = base
         entry = ctx.catalog.get(base)
@@ -1690,8 +1708,8 @@ def _check_latent_settings(ctx, layers):
 
 def _agent_scan_dirs(agent_dir, env, cwd, project_root, settings_paths):
     """The user and project agent directories pi-subagents scans
-    (buildAgentDiscoverySources, PS/src/agents/agents.js:2401-2430;
-    expandAgentScanDirPattern :2269-2298)."""
+    (buildAgentDiscoverySources, PS/src/agents/agents.js:2500-2529;
+    expandAgentScanDirPattern :2368-2397)."""
     home = env.get("HOME") or os.path.expanduser("~")
     dirs = []
     extra = env.get("PI_SUBAGENT_EXTRA_AGENT_DIRS")
@@ -1776,7 +1794,7 @@ def _agent_files(root, limit=None):
 def _check_shadowing(ctx, agent_dir, env, cwd, project_root, settings_paths, package_dir):
     """A user or project agent whose runtime name is steward.<role> replaces
     the package profile (mergeAgentsForScope, PS/src/agents/agent-selection.js:1-21).
-    Mirrors loadAgentsFromDefinitionFiles (PS/src/agents/agents.js:1907-1926):
+    Mirrors loadAgentsFromDefinitionFiles (PS/src/agents/agents.js:2016-2035):
     frontmatter parsed as parseFrontmatter does, name and description
     required, `package` normalised by normalizePackageName and checked with
     IDENTIFIER_PATTERN (an invalid package makes pi-subagents skip the file),
@@ -1908,7 +1926,7 @@ def _evaluate(facts, env, agent_dir, agents_dir):
     models = _clean_models(facts["models"], findings)
 
     # Project root as pi-subagents finds it; an untrusted project
-    # contributes nothing (PS/src/agents/agents.js:2401-2412).
+    # contributes nothing (PS/src/agents/agents.js:2500-2511).
     project_root = find_project_root(cwd, env) if trusted else None
 
     # ---- plans
@@ -1977,7 +1995,7 @@ def _evaluate(facts, env, agent_dir, agents_dir):
                                  "longer applied; move it to \"steward.%s\"." % (prov, key, STALE_KEYS[key]), path)
 
     # Project modelScope replaces the user one; maxThinking project wins
-    # (PS/src/agents/agents.js:1149-1153,2579; PS/docs/models.md "Model scope enforcement").
+    # (PS/src/agents/agents.js:1237-1241,2678; PS/docs/models.md "Model scope enforcement").
     if project_found and project_sub.get("modelScope") is not None:
         scope, scope_src = project_sub.get("modelScope"), project_found
     else:
@@ -2273,7 +2291,7 @@ def _evaluate(facts, env, agent_dir, agents_dir):
 def _scope_misses(ctx, role, model, scope):
     """(allow, strict, origin) for each enforced modelScope list that
     `model` fails, mirroring resolveModelScopesForAgent and checkModelScope
-    (PS/src/runs/shared/model-scope.js:40-64,115-145): the model must pass
+    (PS/src/runs/shared/model-scope.js:37-61,112-137): the model must pass
     the global list and the agent list; `inherit` and `scoped` expand to the
     main model (the scoped set is not in the facts, so an empty set is
     assumed)."""

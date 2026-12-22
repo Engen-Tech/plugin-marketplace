@@ -47,9 +47,17 @@ export const FACTS_TIMEOUT_MS = 5_000;
 
 /** pi's built-in tools that write: the same set the Claude Code gate watches. */
 const GATED_TOOLS = new Set(["bash", "edit", "write"]);
-/** The delegation tool registered by pi-subagents, and its loader. */
+/** pi-subagents' tools that start or continue a child (0.91.0 `src/extension/core-tools.js`). */
 const SUBAGENT_TOOL = "subagent";
-const SUBAGENT_LOADER_TOOL = "subagents_enable";
+const WORKFLOW_TOOL = "subagent_workflow";
+const RESUME_TOOL = "subagent_resume";
+/** The call pi-subagents makes to offer one workflow child before it starts (docs/workflows.md). */
+const CHILD_OFFER_TOOL = "subagent_launch";
+/**
+ * Workflow child states that are an outcome (`src/workflows/workflow-child-summary.js`). A child
+ * that is pending, running, detached, paused or stopped has none.
+ */
+const FINISHED_CHILD = new Set(["completed", "failed", "rejected"]);
 /** System prompt section name; pi renders it as <steward>...</steward>. */
 const SECTION = "steward";
 const EDICT_MESSAGE_TYPE = "steward-edict";
@@ -148,19 +156,18 @@ export function runHook(
 }
 
 /**
- * True when a `subagent` call starts work, so it counts as a delegation: a direct child
- * (`agent`), top-level parallel `tasks` or a `chain` (pi-subagents 0.83.0
- * `src/extension/schemas.js:279-281`), a workflow, or `action: "resume"` of a retained child.
- * Other management calls
- * (`action: "list"`, `"status"`, `"guide"`, ...) and the `subagents_enable` loader do not.
+ * True when a call to a pi-subagents tool starts work, so it counts as a delegation: `subagent`
+ * with a direct child (`agent`), parallel `tasks`, or steps in `options.chain` (accepted only
+ * while workflow scripts are disabled); `subagent_workflow` unless it only validates; and
+ * `subagent_resume`. The other pi-subagents tools manage runs and do not count.
  */
-export function launchesWork(input: unknown): boolean {
-	if (!input || typeof input !== "object") return false;
-	const args = input as Record<string, unknown>;
-	if (args.action === "resume") return true;
-	if (args.action !== undefined) return false;
+export function launchesWork(toolName: string, input: unknown): boolean {
+	const args = (input && typeof input === "object" ? input : {}) as Record<string, any>;
+	if (toolName === RESUME_TOOL) return true;
+	if (toolName === WORKFLOW_TOOL) return args.validate !== true;
+	if (toolName !== SUBAGENT_TOOL) return false;
 	const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
-	return Boolean(args.agent) || Boolean(args.workflow) || nonEmpty(args.tasks) || nonEmpty(args.chain);
+	return Boolean(args.agent) || nonEmpty(args.tasks) || nonEmpty(args.options?.chain);
 }
 
 /** What the extension needs from `@earendil-works/pi-ai`. */
@@ -236,22 +243,22 @@ function sessionId(ctx: ExtensionContext): string {
 }
 
 const MISSING_SUBAGENTS_WARNING =
-	"STEWARD WARNING: the pi-subagents extension is not loaded, so there is no subagent tool and " +
-	"the steward profiles cannot run. Install it with `pi install npm:pi-subagents`. Until then " +
+	"STEWARD WARNING: the pi-subagents extension is not loaded, or this session's tool allowlist " +
+	"(`pi --tools`) leaves its tools out, so there is no subagent tool and the steward profiles " +
+	"cannot run. If it is not installed, install it with `pi install npm:pi-subagents`. Until then " +
 	"all work stays on the main thread and the delegation gate only reminds, even in hard mode. " +
 	"Tell the operator once.";
 
 const SUBAGENT_NOT_ACTIVE_WARNING =
 	"STEWARD WARNING: the pi-subagents extension is installed, but the subagent tool is not available " +
-	"in this session, so the delegation gate only reminds, even in hard mode. Tell the operator: " +
-	'setting `"toolActivation": "eager"` in ~/.pi/agent/extensions/subagent/config.json and running ' +
-	"/reload, or starting a new session, makes it available. Restarting pi and resuming this " +
-	"conversation does not, because pi restores the conversation's recorded tools on resume.";
+	"in this session, so the delegation gate only reminds, even in hard mode. Something switched " +
+	"the tool off for this session, such as another extension that sets the active tools. Tell " +
+	"the operator once.";
 
 /** Rotate the outcome log to `<file>.<stamp>-<pid>` when it grows past this size. */
 export const DELEGATION_LOG_MAX_BYTES = 5 * 1024 * 1024;
 const DELEGATION_LOG_NAME = "pi-delegations.jsonl";
-/** pi-subagents 0.83.0 events (`PS/src/shared/types.js:11,15`). */
+/** pi-subagents 0.91.0 events (`PS/src/shared/types.js:13,17`). */
 const ASYNC_STARTED_EVENT = "subagent:async-started";
 const ASYNC_COMPLETE_EVENT = "subagent:async-complete";
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -503,29 +510,25 @@ function register(
 	/** Relaunch and escalation strings of the newest edict that loaded, for the outcome log. */
 	let launchStrings: LaunchStrings = {};
 
-	function hasDelegationTool(names: readonly string[]): boolean {
-		return names.includes(SUBAGENT_TOOL) || names.includes(SUBAGENT_LOADER_TOOL);
-	}
-
 	/** pi-subagents is registered. On error, assume it is, so no false warning is shown. */
 	function subagentsInstalled(): boolean {
 		try {
-			return hasDelegationTool(pi.getAllTools().map((tool) => tool.name));
+			return pi.getAllTools().some((tool) => tool.name === SUBAGENT_TOOL);
 		} catch {
 			return true;
 		}
 	}
 
 	/**
-	 * The model can call a delegation tool right now. pi-subagents can leave `subagent` registered
-	 * but inactive (a resumed conversation recorded before it was installed), so check the active
-	 * tools. On error, return false: the gate then reminds instead of blocking.
+	 * The model can call `subagent` right now. A tool can be registered but not active (another
+	 * extension can set the active tools), so check the active tools. On error, return false: the
+	 * gate then reminds instead of blocking.
 	 */
 	function canDelegateNow(): boolean {
 		try {
 			const getActiveTools = (pi as Partial<ExtensionAPI>).getActiveTools;
 			if (typeof getActiveTools !== "function") return subagentsInstalled();
-			return hasDelegationTool(getActiveTools.call(pi));
+			return getActiveTools.call(pi).includes(SUBAGENT_TOOL);
 		} catch {
 			return false;
 		}
@@ -717,10 +720,8 @@ function register(
 	// workflow's children finish inside the workflow's completion. Never logs task text,
 	// outputs or file contents; every step fails open.
 	let session: { id?: string; cwd?: string } = {};
-	/** Where one launch item runs: `ownCwd` is the item's own `cwd`, `remote` its cleaned machine name. */
-	type ItemPlace = { cwd?: string; ownCwd?: string; remote: string | null; modelParam?: string; kind: string };
-	type LaunchRecord = { modelParam?: string; kind: string; at: number; cwd?: string; remote: string | null; items?: ItemPlace[] };
-	// Launch-time record of an async or detached run: its kind uses the relaunch and escalation
+	type LaunchRecord = { modelParam?: string; kind: string; at: number; cwd?: string; remote: string | null };
+	// Launch-time record of a background run: its kind uses the relaunch and escalation
 	// strings current at launch. In memory only, so a completion after /reload logs as plain.
 	const asyncLaunches = new Map<string, LaunchRecord>();
 	const started = new Map<string, number>();
@@ -743,63 +744,33 @@ function register(
 	}
 
 	/**
-	 * Where a launch runs by its input: the top-level `cwd` against the session directory, then a
-	 * per-item `cwd` against that, as pi-subagents 0.83.0 resolves them (src/shared/utils.js:111,
-	 * src/runs/shared/child-launch-plan.js:70). Undefined when nothing anchors a relative path.
+	 * Where a launch runs by its input: its `cwd` against the session directory, as pi-subagents
+	 * 0.91.0 resolves it (src/shared/utils.js:113). Undefined when nothing anchors a relative path.
 	 */
-	function inputCwd(input: Record<string, any>, item?: Record<string, any>): string | undefined {
-		let dir = session.cwd;
-		for (const value of [input?.cwd, item?.cwd]) {
-			if (typeof value !== "string" || !value) continue;
-			if (isAbsolute(value)) dir = resolve(value);
-			else if (dir !== undefined) dir = resolve(dir, value);
-			else return undefined;
-		}
-		return dir;
+	function inputCwd(input: Record<string, any>): string | undefined {
+		const value = input?.cwd;
+		if (typeof value !== "string" || !value) return session.cwd;
+		if (isAbsolute(value)) return resolve(value);
+		return session.cwd !== undefined ? resolve(session.cwd, value) : undefined;
 	}
 
 	const isObject = (v: unknown): v is Record<string, any> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 	/**
-	 * The launch's items in the order pi-subagents numbers its result rows: `tasks` as given, or
-	 * `chain` with each parallel group's tasks in place and a dynamic group as one slot
-	 * (pi-subagents 0.83.0 src/runs/background/async-execution.js:1455-1471). A group's `machine`
-	 * passes to its tasks (async-execution.js:1117). Undefined for a single launch.
+	 * Where a launch runs. With `options.machine` the `cwd` is the directory on that machine
+	 * (pi-subagents 0.91.0 docs/tool-reference.md, `cwd`), so the local directory logged is the
+	 * session's and `remote` names the machine.
 	 */
-	function flatItems(input: Record<string, any>): (Record<string, any> | undefined)[] | undefined {
-		if (Array.isArray(input.tasks)) return input.tasks.map((t: unknown) => (isObject(t) ? t : undefined));
-		if (!Array.isArray(input.chain)) return undefined;
-		const out: (Record<string, any> | undefined)[] = [];
-		for (const step of input.chain) {
-			if (isObject(step) && Array.isArray(step.parallel)) {
-				for (const t of step.parallel) out.push(isObject(t) ? { ...t, machine: t.machine ?? step.machine } : undefined);
-			} else if (isObject(step) && isObject(step.parallel)) out.push(step.parallel);
-			else out.push(isObject(step) ? step : undefined);
-		}
-		return out;
-	}
-
-	/**
-	 * Where a launch item runs. With a `machine` its `cwd` is the directory on that machine
-	 * (pi-subagents 0.83.0 src/extension/schemas.js:230, subagent-executor.js:6389-6395), so the
-	 * local directory logged is the session's and `remote` names the machine.
-	 */
-	function placeOf(input: Record<string, any>, item?: Record<string, any>): { cwd?: string; ownCwd?: string; remote: string | null } {
-		const machine = item?.machine ?? input.machine;
+	function placeOf(input: Record<string, any>): { cwd?: string; remote: string | null } {
+		const machine = input.options?.machine;
 		if (typeof machine === "string" && machine) return { cwd: session.cwd, remote: cleanLogField(machine) };
-		const own = typeof item?.cwd === "string" && item.cwd ? item.cwd : undefined;
-		return { cwd: inputCwd(input, item), ownCwd: own, remote: null };
+		return { cwd: inputCwd(input), remote: null };
 	}
 
-	/** The launch-time record of an async or detached run, one entry per item for tasks and chains. */
+	/** The launch-time record of a background run. */
 	function launchRecord(input: Record<string, any>, modelParam: string | undefined, agent: unknown): LaunchRecord {
-		const items = flatItems(input)?.map((item) => {
-			const param = typeof item?.model === "string" && item.model ? item.model : modelParam;
-			return { ...placeOf(input, item), modelParam: param, kind: classifyKind(typeof item?.agent === "string" ? item.agent : "", param, launchStrings) };
-		});
-		const place = placeOf(input);
 		const name = typeof agent === "string" ? agent : "";
-		return { modelParam, kind: classifyKind(name, modelParam, launchStrings), at: Date.now(), cwd: place.cwd, remote: place.remote, items };
+		return { modelParam, kind: classifyKind(name, modelParam, launchStrings), at: Date.now(), ...placeOf(input) };
 	}
 
 	function remember<V>(map: Map<string, V> | Set<string>, key: string, value?: V): void {
@@ -863,10 +834,60 @@ function register(
 		return content.map((part) => (part && typeof part.text === "string" ? part.text : "")).join("\n");
 	}
 
+	// The model a workflow child was started with, by workflow run and child key. A child's own
+	// `model` shows only in the `subagent_launch` call that offers it; its kind uses the relaunch
+	// and escalation strings current then.
+	const childOffers = new Map<string, { modelParam: string; kind: string }>();
+
+	function noteChildOffer(input: unknown): void {
+		try {
+			const args = isObject(input) ? input : {};
+			if (typeof args.model !== "string" || !args.model) return;
+			const agent = typeof args.agent === "string" ? args.agent : "";
+			remember(childOffers, `${args.workflowRunId}:${args.key}`, { modelParam: args.model, kind: classifyKind(agent, args.model, launchStrings) });
+		} catch {
+			// fail open
+		}
+	}
+
+	/**
+	 * One line for each child of a workflow that has an outcome: parallel `tasks`, steps in
+	 * `options.chain`, a script or a named workflow. A foreground workflow names its children in the
+	 * tool result and a background one in its completion, in the same shape.
+	 */
+	function logWorkflowChildren(id: string, children: unknown[], rows: unknown[], place: { cwd?: string; remote: string | null }): void {
+		const now = Date.now();
+		const byRun = new Map(rows.filter((r): r is Record<string, any> => isObject(r) && typeof r.runId === "string").map((r) => [r.runId, r]));
+		for (const child of children) {
+			if (!isObject(child) || !FINISHED_CHILD.has(child.state)) continue;
+			const childId = typeof child.runId === "string" ? child.runId : undefined;
+			const row = childId ? byRun.get(childId) : undefined;
+			const offer = childOffers.get(`${id}:${child.childId}`);
+			const start = childId ? started.get(childId) : undefined;
+			const end = childId ? ended.get(childId) : undefined;
+			writeLaunch({
+				key: `${id}:${childId ?? child.childId}`,
+				agent: child.agent,
+				runId: childId,
+				modelParam: offer?.modelParam,
+				kind: offer?.kind,
+				model: child.model ?? row?.model,
+				thinking: row?.thinking,
+				ok: child.state === "completed" && row?.success !== false,
+				errorText: row?.error ?? child.error,
+				durationMs: finiteMs(row?.durationMs, start !== undefined ? (end ?? now) - start : undefined),
+				mode: "workflow-child",
+				// A child reports its own directory on `subagent:async-started`; without that it
+				// ran in the workflow's. On another machine both are directories there.
+				cwd: place.remote ? session.cwd : ((childId ? startedCwd.get(childId) : undefined) ?? place.cwd),
+				remote: place.remote,
+			});
+		}
+	}
+
 	function logLaunchResult(event: { input?: unknown; details?: unknown; isError?: boolean; content?: unknown; toolCallId?: string }): void {
 		try {
 			const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, any>;
-			if (!launchesWork(input)) return;
 			const details = (event.details && typeof event.details === "object" ? event.details : {}) as Record<string, any>;
 			const modelParam = typeof input.model === "string" && input.model ? input.model : undefined;
 			const asyncId = typeof details.asyncId === "string" ? details.asyncId : undefined;
@@ -874,33 +895,30 @@ function register(
 				remember(asyncLaunches, asyncId, launchRecord(input, modelParam, input.agent));
 				return;
 			}
-			const steps = flatItems(input);
 			const rows = Array.isArray(details.results) ? details.results : [];
+			const children = details.workflowChildren?.children;
+			if (Array.isArray(children)) {
+				logWorkflowChildren(String(details.runId ?? event.toolCallId), children, rows, placeOf(input));
+				return;
+			}
 			if (rows.length > 0) {
+				// Sync results carry no cwd (pi-subagents 0.91.0 SingleResult, src/shared/types.d.ts:1167).
+				const { cwd, remote } = placeOf(input);
 				rows.forEach((row: Record<string, any>, i: number) => {
 					if (!row || typeof row !== "object") return;
 					const index = Number.isInteger(row.index) ? row.index : i;
-					const task = steps ? steps[index] : undefined;
-					const param = typeof task?.model === "string" && task.model ? task.model : modelParam;
-					// Sync results carry no cwd (pi-subagents 0.83.0 SingleResult, src/shared/types.d.ts:1133).
-					const { cwd, remote } = placeOf(input, task);
-					// Not finished: a detached child keeps running and an interrupted one waits for
-					// the next action (pi-subagents 0.83.0 src/runs/foreground/execution.js:519,1467,
-					// subagent-executor.js:4042-4063); a stop without an error is the same. The real
-					// outcome arrives later under the same run id, so keep the launch-time record.
-					if (row.detached || row.interrupted || (row.stopped && !row.error)) {
-						const runId = typeof details.runId === "string" ? details.runId : undefined;
-						if (runId && !asyncLaunches.has(runId)) {
-							remember(asyncLaunches, runId, launchRecord(input, modelParam, row.agent));
-						}
-						return;
-					}
+					// No outcome: a detached child keeps running and an interrupted one waits for the
+					// next action (pi-subagents 0.91.0 src/runs/foreground/execution.js:524,1401,
+					// subagent-executor.js:4544-4546); a stop without an error is the same. A detached
+					// run ends on `subagent:foreground-complete` (subagent-executor.js:679), which names
+					// no model, and a paused one goes on as a new run through `subagent_resume`.
+					if (row.detached || row.interrupted || (row.stopped && !row.error)) return;
 					const ok = row.exitCode === 0 && !row.error && event.isError !== true;
 					writeLaunch({
 						key: `${details.runId ?? event.toolCallId}:${index}`,
 						agent: row.agent,
 						runId: details.runId,
-						modelParam: param,
+						modelParam,
 						model: row.model,
 						thinking: row.thinking,
 						ok,
@@ -924,7 +942,8 @@ function register(
 					// pi-subagents' own rejection text: no child ran, so there is no child output.
 					errorText: textOf(event.content),
 					durationMs: null,
-					mode: input.async === true ? "async" : "sync",
+					// Without `async` a launch goes to the background.
+					mode: input.async === false ? "sync" : "async",
 					cwd: place.cwd,
 					remote: place.remote,
 				});
@@ -938,8 +957,8 @@ function register(
 		try {
 			const d = data as Record<string, any> | null;
 			if (d && typeof d.id === "string" && !started.has(d.id)) remember(started, d.id, Date.now());
-			// pi-subagents 0.83.0 reports the resolved run directory here (src/runs/background/
-			// async-execution.js:1524,2115; workflows src/runs/foreground/subagent-executor.js:5379).
+			// pi-subagents 0.91.0 reports the resolved run directory here (src/runs/background/
+			// async-execution.js:1605,2219; workflows src/runs/foreground/subagent-executor.js:5716).
 			const cwd = d ? reportedCwd(d.cwd) : undefined;
 			if (d && typeof d.id === "string" && cwd && !startedCwd.has(d.id)) remember(startedCwd, d.id, cwd);
 		} catch {
@@ -960,35 +979,12 @@ function register(
 				return;
 			}
 			// The completion spreads the run's result file, which records its directory as `cwd`
-			// (pi-subagents 0.83.0 src/runs/background/result-watcher.js:548 over
-			// src/runs/background/subagent-runner.js:4800; workflows subagent-executor.js:6014,6076).
+			// (pi-subagents 0.91.0 src/runs/background/result-watcher.js:577).
 			const runCwd = startedCwd.get(id) ?? reportedCwd(d.cwd) ?? asyncLaunches.get(id)?.cwd;
 			const rows: Record<string, any>[] = Array.isArray(d.results) ? d.results.filter((r: unknown) => r && typeof r === "object") : [];
 			const children = d.workflowChildren?.children;
 			if (d.mode === "workflow" || Array.isArray(children)) {
-				const byRun = new Map(rows.filter((r) => typeof r.runId === "string").map((r) => [r.runId, r]));
-				for (const child of Array.isArray(children) ? children : []) {
-					if (!child || typeof child !== "object") continue;
-					const childId = typeof child.runId === "string" ? child.runId : undefined;
-					const row = childId ? byRun.get(childId) : undefined;
-					const ok = child.state === "completed" && row?.success !== false;
-					const start = childId ? started.get(childId) : undefined;
-					const end = childId ? ended.get(childId) : undefined;
-					writeLaunch({
-						key: `${id}:${childId ?? child.childId}`,
-						agent: child.agent,
-						runId: childId,
-						model: child.model ?? row?.model,
-						thinking: row?.thinking,
-						ok,
-						errorText: row?.error ?? child.error,
-						durationMs: finiteMs(row?.durationMs, start !== undefined ? (end ?? now) - start : undefined),
-						mode: "workflow-child",
-						// Child records carry no cwd (src/workflows/scripted-workflow.d.ts:23); an async
-						// child reports its own on async-started, the rest ran in the workflow's.
-						cwd: (childId ? startedCwd.get(childId) : undefined) ?? runCwd,
-					});
-				}
+				logWorkflowChildren(id, Array.isArray(children) ? children : [], rows, { cwd: runCwd, remote: asyncLaunches.get(id)?.remote ?? null });
 				return;
 			}
 			const launch = asyncLaunches.get(id);
@@ -997,26 +993,20 @@ function register(
 			list.forEach((row, i) => {
 				const ok = row.success !== false && d.success !== false && !row.error;
 				const index = Number.isInteger(row.index) ? row.index : i;
-				// The reported run directory is the top-level one only (async-execution.js:1524); an
-				// item with its own cwd resolves that against it (child-launch-plan.js:70).
-				const item = launch?.items?.[index];
-				const remote = item ? item.remote : (launch?.remote ?? null);
-				let cwd = runCwd;
-				if (remote) cwd = session.cwd;
-				else if (item?.ownCwd) cwd = isAbsolute(item.ownCwd) ? resolve(item.ownCwd) : runCwd ? resolve(runCwd, item.ownCwd) : item.cwd;
+				const remote = launch?.remote ?? null;
 				writeLaunch({
 					key: `${id}:${index}`,
 					agent: row.agent ?? d.agent,
 					runId: id,
-					modelParam: item ? item.modelParam : launch?.modelParam,
-					kind: item ? item.kind : launch?.kind,
+					modelParam: launch?.modelParam,
+					kind: launch?.kind,
 					model: row.model,
 					thinking: row.thinking,
 					ok,
 					errorText: row.error ?? d.error,
 					durationMs: finiteMs(row.durationMs, d.durationMs, start !== undefined ? now - start : undefined),
 					mode: "async",
-					cwd,
+					cwd: remote ? session.cwd : runCwd,
 					remote,
 				});
 			});
@@ -1037,6 +1027,7 @@ function register(
 
 	pi.on("tool_call", async (event, ctx) => {
 		try {
+			if (event.toolName === CHILD_OFFER_TOOL) noteChildOffer(event.input);
 			if (!GATED_TOOLS.has(event.toolName)) return undefined;
 			const { output } = await runHook("gate", {
 				session_id: sessionId(ctx),
@@ -1071,13 +1062,11 @@ function register(
 
 	pi.on("tool_result", async (event, ctx) => {
 		try {
-			if (event.toolName === SUBAGENT_TOOL) {
+			if (launchesWork(event.toolName, event.input)) {
 				noteSession(ctx);
 				logLaunchResult(event);
 				// Only a launch that pi-subagents accepted counts as a delegation.
-				if (!event.isError && launchesWork(event.input)) {
-					await runHook("delegated", { session_id: sessionId(ctx) });
-				}
+				if (!event.isError) await runHook("delegated", { session_id: sessionId(ctx) });
 				return undefined;
 			}
 			const note = softNotes.get(event.toolCallId);

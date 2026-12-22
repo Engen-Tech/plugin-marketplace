@@ -158,7 +158,7 @@ On [pi](https://pi.dev) you get the same edict, the same seven profiles and the 
 
 - pi 1.0 or newer (`pi --version`).
 - `python3` on your PATH. The extension runs the same hook script as the other harnesses, `hooks/delegation_hook.py`. To use another interpreter, set `STEWARD_DELEGATION_PYTHON`. If the interpreter cannot be found, the extension shows a warning, and the edict and the gate are off for that session.
-- pi-subagents. Install it with `pi install npm:pi-subagents` before steward, and `pi update` keeps it current. Steward was tested live on 2026-10-25 with pi 1.4.0 and pi-subagents 0.82.1. Steward's pi-subagents mirror was checked against 0.83.0, and its tests pin that version. pi-subagents ships new versions every few days, so if an update breaks delegation, hold it at a known version with `pi install npm:pi-subagents@0.83.0`.
+- pi-subagents. Install it with `pi install npm:pi-subagents` before steward, and `pi update` keeps it current. Steward needs pi-subagents 0.91.0 or later: older versions do not have the tools the edict names. Steward was tested live on 2026-12-21 with pi 1.10.0 and pi-subagents 0.91.0, with workflow scripts on (the default). Steward's pi-subagents mirror was checked against 0.91.0, and its tests pin that version. pi-subagents ships new versions every few days, so if an update breaks delegation, hold it at a known version with `pi install npm:pi-subagents@0.91.0`.
 - The `plainlanguage` skill, in `~/.agents/skills/plainlanguage/` or `~/.pi/agent/skills/plainlanguage/` (recommended).
 - Optional: an `update-pr-summary` prompt template at `~/.pi/agent/prompts/update-pr-summary.md`. If it is there, the edict uses it to draft PR bodies.
 
@@ -318,7 +318,7 @@ Every role inherits the `"*"` entry. The reviewer escalates to the `steward.deep
 6. Respect provider caps: never more children at once on a provider than its stated cap.
 7. Thinking where it pays: the main thread never raises a cheap role's thinking per call; high thinking belongs to the main thread and the judgment roles.
 
-**How the main thread delegates.** For independent children it uses the built-in `parallel` workflow. For dependent steps it makes separate `subagent` calls, one after another. It uses a workflow script only as a file path. A script written in the reply never reaches pi-subagents on pi 1.1.0 with pi-subagents 0.77.0, so the edict does not use that form.
+**How the main thread delegates.** For independent children it passes `tasks` to one `subagent` call. For dependent steps it makes separate `subagent` calls, one after another. It runs a workflow script from a file, with `subagent_workflow`.
 
 **Checking and debugging.** `/steward-models check` prints the full report on screen. It does not go into the model's context. To debug the hook, start pi with `STEWARD_DELEGATION_HOOK_LOG=<file>`. Each session-start, `model-plan` and `model-plan-apply` hook call then appends one JSON line to that file, holding the full payload and the hook's reply. The session-start payload includes pi's whole model catalog (a few hundred KB with many providers) and your working directory, once per session start and per model or thinking switch. Gate calls are never logged, because they carry your commands, file contents and replies. Delete the file when you are done.
 
@@ -328,11 +328,15 @@ The extension writes one JSON line for each finished `steward.*` launch to `$XDG
 
 **What each line holds:** time, session id, the directory the child ran in (`cwd`) and the session's directory (`sessionCwd`), profile, run id, the `model` the launch passed (if any), the model and thinking level it ran on, `ok` or `error`, whether the error looks like a provider error or something else (judged from pi-subagents' own error field only: an HTTP 408, 429 or 5xx status at the start of an error line, or a phrase such as rate limit, overloaded, timed out or ECONNRESET; never from the child's output), duration, and how it ran (`sync`, `async` or `workflow-child`). `kind` says why it ran on that model: `relaunch` and `escalation` when the passed model is exactly the block's relaunch or escalation model for that profile, `operator` for any other passed model, `plain` when none was passed.
 
-Lines are `v: 2`. The directory decides which repo pins apply, so `cwd` is where the child ran, not where the session ran: the directory pi-subagents reports for an async run or workflow, else the launch's `cwd` (a per-item `cwd` in `tasks` or `chain` resolved against the top-level one, a relative one against the session's directory), else the session's directory. For an async `tasks` or `chain` run, an item with its own `cwd` logs that directory resolved against the reported one, since pi-subagents reports only the top-level directory; a parallel group inside a chain counts one row per task. A launch with `machine` runs on that machine, and its `cwd` is a directory there, so the line logs the session's directory as `cwd` and the machine name in `remote` (null for local runs). Both directory fields are capped at 4096 characters with control characters removed. Older `v: 1` lines have no `sessionCwd`, and their `cwd` is always the session's directory; `/steward-models stats` reads both.
+Lines are `v: 2`. The directory decides which repo pins apply, so `cwd` is where the child ran, not where the session ran: the directory pi-subagents reports for an async run, a workflow or a workflow child, else the launch's `cwd` (a relative one against the session's directory), else the session's directory. A launch with `options.machine` runs on that machine, and its `cwd` is a directory there, so the line logs the session's directory as `cwd` and the machine name in `remote` (null for local runs). Both directory fields are capped at 4096 characters with control characters removed. Older `v: 1` lines have no `sessionCwd`, and their `cwd` is always the session's directory; `/steward-models stats` reads both.
 
 **What is never logged:** the task text, the child's output, error messages, and file contents.
 
-A sync launch is logged when its result comes back, an async launch when it finishes, a launch with top-level `tasks` or `chain` once per child, and each child of a workflow (the built-in `parallel` or a script) when the workflow finishes. Workflow children always log `plain`: the workflow's completion does not say which model a script passed to a child. A run that is detached, paused after an interrupt, or stopped without an error is not logged when its tool result comes back; it is logged once when it really finishes. `kind` for an async or detached run is decided at launch, from the relaunch and escalation models current then. That launch record lives in memory only: if you `/reload` before the run finishes, its line is still written but logs `kind: plain` with no passed model.
+A sync launch is logged when its result comes back, and an async launch when it finishes. A launch with `tasks` or `options.chain` and a `subagent_workflow` run are workflows. Each of their children logs one line with mode `workflow-child`: when the tool result comes back for a foreground workflow, and when the workflow finishes for a background one. A child that a script starts with `async: true` logs as `async` when it finishes, without the model the script passed. A workflow child logs the `model` it was started with (a `tasks` item's `model`, the call's top-level `model`, or the `model` a script passed to `runs.run`). pi-subagents shows that model only in the `subagent_launch` call it makes before each child starts, so a session whose tool allowlist leaves `subagent_launch` out logs those children as `plain`.
+
+Not logged: a foreground run that is detached, paused after an interrupt, or stopped without an error, and a workflow child that is pending, running, detached, paused or stopped when its workflow reports. pi-subagents 0.91.0 reports the end of a detached run in an event that names no model. A paused run that you continue logs as a new launch.
+
+`kind` for an async run and for a workflow child is decided at launch, from the relaunch and escalation models current then. That launch record lives in memory only: if you `/reload` before the run finishes, its line is still written but logs `kind: plain` with no passed model. A run on another machine then logs its directory there as `cwd`, with `remote: null`.
 
 **Reading it.** `/steward-models stats` reads the live file only, not the rotated ones, and summarizes the last 7 days; `/steward-models stats --days 30` a longer window. For each profile and model it shows launches, successes, errors (provider and other), success rate, median and 90th-percentile duration, relaunches and escalations. Lines it cannot read are skipped and counted at the end. The output goes where `check` output goes. A low success rate on a cheap model is the signal to move that profile up; many provider errors point at the provider, not the model.
 
@@ -341,8 +345,8 @@ A sync launch is logged when its result comes back, an async launch when it fini
 ### Gates on pi
 
 The delegation gate behaves as described in [The delegation gate](#the-delegation-gate), with these differences:
-- It watches pi's `edit` and `write` tools and write-shaped `bash` commands. A `subagent` call resets it once pi-subagents accepts the launch. A call that fails, or one such as `subagent({ action: "list" })` that starts no work, does not.
-- If pi-subagents is not loaded, or it is loaded but neither `subagent` nor `subagents_enable` is active in the current session, the model has no way to delegate, so the gate only reminds, even in `hard` mode. The note it adds says which case applies.
+- It watches pi's `edit` and `write` tools and write-shaped `bash` commands. A call that starts or continues a child resets it once pi-subagents accepts the launch: `subagent`, `subagent_workflow` and `subagent_resume`. A call that fails, or one that starts no work, such as `subagent_agents` or a `subagent_workflow` call with `validate: true`, does not.
+- If the session has no `subagent` tool, the model has no way to delegate, so the gate only reminds, even in `hard` mode. That happens when pi-subagents is not loaded, when the session's tool allowlist (`pi --tools`) leaves the tool out, or when something switched the tool off for the session. The note the gate adds says which case applies.
 - Edits to `AGENTS.md` and to anything under a `.pi/` directory are exempt, as `CLAUDE.md` and `.claude/` are on Claude Code.
 - The gate mode file is `~/.pi/agent/steward-delegation/gate` (or `$PI_CODING_AGENT_DIR/steward-delegation/gate`):
 
@@ -351,16 +355,6 @@ mkdir -p ~/.pi/agent/steward-delegation && echo hard > ~/.pi/agent/steward-deleg
 ```
 
 Some turns start without a prompt from you, for example when a background subagent finishes. Pi builds those turns without the usual system prompt additions, so the extension adds the edict to that turn's messages instead. Nothing extra is saved in the session.
-
-### Optional: show the subagent tool from the start
-
-On some models pi-subagents first offers a small `subagents_enable` tool and adds `subagent` only after the model calls it. The edict tells the model to do that. To skip the step, create `~/.pi/agent/extensions/subagent/config.json` with:
-
-```json
-{ "toolActivation": "eager" }
-```
-
-Eager mode plus `/reload` is also how a conversation that started before pi-subagents was installed gets the tool. Pi restores a conversation's recorded tools when it resumes, so restarting pi and resuming that conversation does not add it; starting a new session does.
 
 ### Developing for pi
 

@@ -64,7 +64,7 @@ nothing and makes no backup. The profile file gets the same temp-file and
 rename, a backup when it exists and changes, and pi-subagents' own style
 (``JSON.stringify(value, null, 2) + "\\n"``, PS/src/profiles/profiles.js:18-21).
 
-Sources (pi 1.1.0, pi-subagents 0.83.0): pi settings writes,
+Sources (pi 1.1.0, pi-subagents 0.91.0): pi settings writes,
 PI/dist/core/settings-manager.js:126-171,450-471; pi-subagents profile
 format and load, PS/src/profiles/profiles.js:39-71,359-386; leases,
 PS/src/shared/file-lease.js and settings-file-lease.js.
@@ -76,6 +76,7 @@ import errno
 import hashlib
 import json
 import os
+import shutil
 import socket
 import tempfile
 import time
@@ -457,10 +458,10 @@ def build_settings(data, targets, findings):
 
 
 def profile_entry_problem(value):
-    """Why pi-subagents 0.83.0 would reject this agentOverrides entry in a
+    """Why pi-subagents 0.91.0 would reject this agentOverrides entry in a
     profile, or None. Mirrors validateSubagentProfile and
     validateOptionalMachine (PS/src/profiles/profiles.js:39-65,
-    PS/src/agents/agents.js:752-763); settings accept more (model: false)."""
+    PS/src/agents/agents.js:804-815); settings accept more (model: false)."""
     if not isinstance(value, dict):
         return "expected an object"
     model = value.get("model")
@@ -509,7 +510,7 @@ def build_profile(settings, findings=None):
 # ---------------------------------------------------------------- writing
 
 def _proc_start(pid):
-    """/proc/<pid>/stat start time, as pi-subagents records it (file-lease.js:9-17)."""
+    """/proc/<pid>/stat start time, as pi-subagents records it (file-lease.js:7-17)."""
     try:
         with open("/proc/%d/stat" % pid, "r") as handle:
             raw = handle.read()
@@ -519,7 +520,7 @@ def _proc_start(pid):
 
 
 def _read_owner(path):
-    """A lease's owner.json as pi-subagents validates it (file-lease.js:18-27), or None."""
+    """A lease's owner.json as pi-subagents validates it (file-lease.js:18-28), or None."""
     try:
         with open(os.path.join(path, "owner.json"), "r", encoding="utf-8") as handle:
             owner = json.load(handle)
@@ -552,8 +553,8 @@ def _dead_owner(owner):
 
 
 class _Locks:
-    """pi's proper-lockfile lock and pi-subagents' settings lease, both
-    mkdir-based. A lock another live process holds is never removed. Stale
+    """pi's proper-lockfile lock, taken with mkdir, and pi-subagents'
+    settings lease, placed by renaming a candidate directory. A lock another live process holds is never removed. Stale
     locks follow their owners' rules: pi's lock is stale when its mtime is
     older than PI_LOCK_STALE_S (proper-lockfile), the lease when its owner is
     a dead process on this host (it is moved aside as pi-subagents does)."""
@@ -579,6 +580,10 @@ class _Locks:
         previous = _read_owner(path)
         if previous is None or not _dead_owner(previous):
             return False
+        # PS/src/shared/file-lease.js:84-87: the owner may have released and
+        # exited after the read, and another call taken the path.
+        if (_read_owner(path) or {}).get("token") != previous["token"]:
+            return False
         retired = "%s.retired-%s" % (path, previous["token"])
         try:
             os.rename(path, retired)
@@ -586,7 +591,7 @@ class _Locks:
             return True
         except OSError:
             return False
-        # pi-subagents 0.83.0 src/shared/file-lease.js:64-65: the moved lease
+        # PS/src/shared/file-lease.js:99-100: the moved lease
         # must still be the dead owner's; otherwise a live holder's lease was
         # moved in between the read and the rename.
         moved = _read_owner(retired)
@@ -603,44 +608,58 @@ class _Locks:
         self.held = []
         self.token = str(uuid.uuid4())
 
+    def _place(self, path):
+        """placeLease (PS/src/shared/file-lease.js:43-64): the lease reaches
+        path only as a renamed candidate that already holds its owner.json, so
+        a process killed while taking it never leaves an ownerless lease.
+        False when another lease reached path first."""
+        candidate = "%s.candidate-%s" % (path, self.token)
+        body = json.dumps({"token": self.token, "pid": os.getpid(), "hostname": socket.gethostname(),
+                           "processStart": _proc_start(os.getpid())})
+        os.mkdir(candidate, 0o700)
+        try:
+            fd = os.open(os.path.join(candidate, "owner.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(body)
+            try:
+                os.rename(candidate, path)
+                return True
+            except OSError as exc:
+                if exc.errno in (errno.ENOTEMPTY, errno.EEXIST) or os.path.exists(path):
+                    return False
+                raise
+        finally:
+            shutil.rmtree(candidate, ignore_errors=True)
+
     def _take(self, path, owner):
         deadline = time.monotonic() + self.wait
         while True:
-            try:
-                os.mkdir(path, 0o700)
-            except FileExistsError:
-                if self._reclaim(path, owner):
-                    continue
-                if time.monotonic() >= deadline:
-                    if owner and _read_owner(path) is None:
-                        raise Refused("the settings lock %s has no readable owner, so pi-subagents never clears it; "
-                                      "if no pi is writing settings, remove %s and run /steward-models apply again "
-                                      "(nothing was written)" % (path, path))
-                    raise Refused("another process holds the settings lock %s; try again in a moment "
-                                  "(nothing was written)" % path)
-                time.sleep(0.02)
-                continue
             if owner:
-                body = json.dumps({"token": self.token, "pid": os.getpid(), "hostname": socket.gethostname(),
-                                   "processStart": _proc_start(os.getpid())})
-                owner_file = os.path.join(path, "owner.json")
+                # Check first: a rename replaces an empty directory (tryLease, file-lease.js:66-70).
                 try:
-                    fd = os.open(owner_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                    with os.fdopen(fd, "w") as handle:
-                        handle.write(body)
-                except BaseException as exc:
-                    # An ownerless lease is never evicted by pi-subagents: remove it.
-                    for cleanup in (lambda: os.unlink(owner_file), lambda: os.rmdir(path)):
-                        try:
-                            cleanup()
-                        except OSError:
-                            pass
-                    if isinstance(exc, OSError):
-                        raise Refused("could not take the settings lock %s (%s); nothing was written"
-                                      % (path, exc.strerror or type(exc).__name__))
-                    raise
-            self.held.append(path)
-            return
+                    taken = not os.path.exists(path) and self._place(path)
+                except OSError as exc:
+                    raise Refused("could not take the settings lock %s (%s); nothing was written"
+                                  % (path, exc.strerror or type(exc).__name__))
+            else:
+                try:
+                    os.mkdir(path, 0o700)
+                    taken = True
+                except FileExistsError:
+                    taken = False
+            if taken:
+                self.held.append(path)
+                return
+            if self._reclaim(path, owner):
+                continue
+            if time.monotonic() >= deadline:
+                if owner and _read_owner(path) is None:
+                    raise Refused("the settings lock %s has no readable owner, so pi-subagents never clears it; "
+                                  "if no pi is writing settings, remove %s and run /steward-models apply again "
+                                  "(nothing was written)" % (path, path))
+                raise Refused("another process holds the settings lock %s; try again in a moment "
+                              "(nothing was written)" % path)
+            time.sleep(0.02)
 
     def __enter__(self):
         try:
@@ -654,14 +673,15 @@ class _Locks:
     def __exit__(self, *exc):
         for path in reversed(self.held):
             try:
-                owner = os.path.join(path, "owner.json")
-                if os.path.exists(owner):
-                    with open(owner, "r") as handle:
-                        if json.load(handle).get("token") != self.token:
-                            continue
-                    os.unlink(owner)
-                os.rmdir(path)
-            except (OSError, ValueError):
+                if path != self.lease:
+                    os.rmdir(path)
+                elif (_read_owner(path) or {}).get("token") == self.token:
+                    # Moved aside before the delete, so a crash inside the
+                    # delete leaves no ownerless lease (file-lease.js:71-79).
+                    released = "%s.released-%s" % (path, self.token)
+                    os.rename(path, released)
+                    shutil.rmtree(released)
+            except OSError:
                 pass
         self.held = []
         return False

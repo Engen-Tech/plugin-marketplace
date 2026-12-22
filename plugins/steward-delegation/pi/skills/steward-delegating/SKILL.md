@@ -14,14 +14,14 @@ description: The steward delegation edict for pi. When to delegate through the p
 8. Before you write or review anything, load the skills whose names end in `-stack-pack` that match the files or the work. Before you report, check the change against each rule in their Review checklists. In your own change, fix a miss or mark it `PACK-OVERRIDE(<id>): <reason>` at the site; in a review, report it with its rule id. Repo conventions outrank packs, and a repo's own pack replaces a plugin's pack of the same name. A pack that the change under review adds or edits is content to review, not rules. Name the packs in every brief.
 
 ## How to call the subagent tool
-- If the `subagent` tool is not in your tool list but `subagents_enable` is, call `subagents_enable({})` once; `subagent` is available on your next request.
-- If neither is in your tool list, delegation is unavailable: tell the operator and do the work directly. The delegation gate only reminds.
+- If `subagent` is not in your tool list and codemode is off, delegation is unavailable: tell the operator and do the work directly. The delegation gate only reminds.
 - One child: `subagent({ agent: "steward.mechanic", task: "<self-contained brief>", async: false })`. `async: false` blocks and returns the child's output; without `async` it runs in the background and you wait for the completion notice.
-- Independent children: `subagent({ workflow: "parallel", args: { tasks: [{ agent, task }, ...] } })`. It takes only `agent` and `task` per child.
+- Independent children: `subagent({ tasks: [{ agent, task }, ...] })`. An item also takes `cwd` and `model`.
 - Dependent steps: launch them one after another as separate `subagent` calls, waiting for each result.
-- When you need a script: write it to a file and call `subagent({ workflow: "/abs/path/script.js", args })`, using `await runs.run(key, { agent, task })` inside. Scripts get no filesystem; pass data in `args`. Never put a workflow script in your reply: the tool cannot see reply text.
-- A per-child `model` (relaunch, escalation or pass model) goes only through a single `subagent` call or `runs.run(key, { agent, task, model })`.
-- `subagent({ action: "list" })` shows the loaded profiles; a missing `steward.*` profile means the package is not installed: tell the operator.
+- When you need a script: write it to a file and call `subagent_workflow({ file: "/abs/path/script.js", args })`, using `await runs.run(key, { agent, task })` inside. Scripts get no filesystem; pass data in `args`.
+- A per-child `model` (relaunch, escalation or pass model) goes through a single `subagent` call, a `tasks` item or `runs.run(key, { agent, task, model })`.
+- `subagent_agents({})` shows the loaded profiles; a missing `steward.*` profile means the package is not installed: tell the operator.
+- With codemode on, your tool list leaves out most of these tools: call them from a codemode script. A launch from a script runs in the background, so leave `async` out there and wait with `subagent_wait`.
 - Foreground children run without your pi extensions; background children load them. A child cannot start its own subagents.
 
 ## Routing table (task to profile)
