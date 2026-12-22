@@ -20,21 +20,23 @@ Copilot does not resolve the `opus`, `sonnet`, `haiku` and `fable` aliases, and 
 
 | Profile | Model | reasoning_effort |
 |-|-|-|
-| steward-delegation:coder | Claude Opus 5.5 | `medium` |
-| steward-delegation:deep-reasoner | Claude Opus 5.5 | `xhigh` |
-| steward-delegation:reviewer | Claude Sonnet 5.5 | `high` |
-| steward-delegation:researcher | Claude Sonnet 5.5 | `low` |
-| steward-delegation:writer | Claude Sonnet 5.5 | `medium` |
+| steward-delegation:coder | Claude Opus 5.6 | `medium` |
+| steward-delegation:deep-reasoner | Claude Opus 5.6 | `xhigh` |
+| steward-delegation:reviewer | Claude Sonnet 5.6 | `high` |
+| steward-delegation:researcher | Claude Sonnet 5.6 | `low` |
+| steward-delegation:writer | Claude Sonnet 5.6 | `medium` |
 | steward-delegation:mechanic | Claude Haiku 5.5 | `medium` |
-| steward-delegation:top-reviewer | Claude Opus 5.5 | `xhigh` |
+| steward-delegation:top-reviewer | Claude Opus 5.6 | `xhigh` |
 
 On every `task` call to a steward profile:
-- Pass `model`: the role's model from the table, copied exactly from the task tool's own list of allowed models. IDs may carry a provider prefix, for example `<provider>/claude-opus-5-5`; use the listed string as it is.
+- Pass `model`: the role's model from the table, copied exactly from the task tool's own list of allowed models. IDs may carry a provider prefix, for example `<provider>/claude-opus-5-6`; use the listed string as it is.
 - Pass `reasoning_effort`: the role's level from the table.
 - Claude Opus never runs at max effort; where a brief, a skill or the operator names `max` for Opus, pass `xhigh`.
 - Use steward-delegation:top-reviewer only when the operator asks for the top reviewer or when a steward-delegation:deep-reasoner pass is not enough.
-- When the operator asks for Fable by name, call steward-delegation:top-reviewer with `model` set to the Claude Fable 5.1 ID from the task tool's list and `reasoning_effort` set to the level the operator names (`xhigh` if none).
-- If Claude Haiku 5.5 is not in the list, run the mechanic on Claude Sonnet 5.5 at `low`. If a role's model is missing altogether, tell the operator and use the nearest Claude model that is listed.
+- When the operator asks for Fable by name, call steward-delegation:top-reviewer with `model` set to the Claude Fable 5.2 ID from the task tool's list and `reasoning_effort` set to the level the operator names (`xhigh` if none).
+- If Claude Haiku 5.5 is not in the list, run the mechanic on Claude Sonnet 5.6 at `low`.
+- Claude Opus 5.6 can be missing: Copilot Pro does not include it, and on Business and Enterprise it stays off until an administrator allows it. Then use the newest Claude Opus that is listed and tell the operator once.
+- If any other role's model is missing, tell the operator and use the nearest Claude model that is listed.
 - If the session-start note lists a profile as bound in `settings.json`, omit both `model` and `reasoning_effort` for that profile; the operator's binding applies.
 - Do not pick a model from another vendor unless the operator asks.
 

@@ -2,8 +2,8 @@
 name: top-reviewer
 package: steward
 aliases: steward.reviewer-opus-max, steward.reviewer-fable-xhigh
-description: Highest-stakes review where a miss is costly and the material is dense, gap analysis of execution plans and specs, cross-repo sequencing review, adversarial checks of decision records. Use only when the operator asks for the top reviewer (or for Fable) or when a steward.deep-reasoner pass is not enough. Runs Opus 5.5 at xhigh effort, the top tier; Claude Opus never runs at max. Read-only by default.
-model: anthropic/claude-opus-5-5
+description: Highest-stakes review where a miss is costly and the material is dense, gap analysis of execution plans and specs, cross-repo sequencing review, adversarial checks of decision records. Use only when the operator asks for the top reviewer (or for Fable) or when a steward.deep-reasoner pass is not enough. Runs Opus 5.6 at xhigh effort, the top tier; Claude Opus never runs at max. Read-only by default.
+model: anthropic/claude-opus-5-6
 thinking: xhigh
 systemPromptMode: append
 inheritProjectContext: true

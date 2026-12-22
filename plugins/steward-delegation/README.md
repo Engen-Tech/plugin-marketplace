@@ -98,11 +98,11 @@ The plugin id is `steward-delegation@engen-tech` on Claude Code, Copilot and Cod
 | `steward-delegation:mechanic-haiku-medium` | Haiku | medium | Single lookups, rote edits, running known commands |
 | `steward-delegation:reviewer-opus-max` | Opus | xhigh | Highest-stakes gap review, on request or when a deep-reasoner pass is not enough |
 
-The profiles run on three models: Haiku 5.5, Sonnet 5.5 and Opus 5.5. The top reviewer runs Opus 5.5 at xhigh. Claude Opus never runs at max, and the profile keeps the name `reviewer-opus-max` so saved briefs still work. Fable 5.1 runs only when you ask for it by name: the edict then calls the top reviewer with a one-off model override to Fable, at the effort you name (xhigh if you name none). On Claude Code the profiles use the `haiku`, `sonnet` and `opus` aliases, and the Fable override uses the `fable` alias.
+The profiles run on three models: Haiku 5.5, Sonnet 5.6 and Opus 5.6. Claude Code needs version 2.1.354 or later for the two 5.6 models. Opus 5.6 also needs 30-day data retention, so an organization with zero data retention stays on Opus 5.5 unless Anthropic has approved it. The top reviewer runs Opus 5.6 at xhigh. Claude Opus never runs at max, and the profile keeps the name `reviewer-opus-max` so saved briefs still work. Fable 5.2 runs only when you ask for it by name: the edict then calls the top reviewer with a one-off model override to Fable, at the effort you name (xhigh if you name none). On Claude Code the profiles use the `haiku`, `sonnet` and `opus` aliases, and the Fable override uses the `fable` alias.
 
 Each profile sets its own effort. Claude Code 2.1.292 and later also let a single Agent call pass an `effort` that overrides the profile's. The edict passes one only when it, a skill, or you name a level.
 
-The full routing table and the reasoning behind it are in `skills/delegating/routing.md`. The evidence tables are in the repository at `docs/evaluations/2026-10-09-model-assignment-evidence.md`.
+The full routing table and the reasoning behind it are in `skills/delegating/routing.md`. The evidence tables are in the repository: `docs/evaluations/2026-12-21-claude-5-6-model-assignment-evidence.md` for the 5.6 models and `docs/evaluations/2026-10-09-model-assignment-evidence.md` for Haiku 5.5.
 
 ## The delegation gate
 
@@ -179,21 +179,21 @@ Each profile ships with a default model ID and thinking level. Settings override
 
 | Profile | Model | Thinking |
 |-|-|-|
-| `steward.coder` | `anthropic/claude-opus-5-5` | medium |
-| `steward.deep-reasoner` | `anthropic/claude-opus-5-5` | xhigh |
-| `steward.reviewer` | `anthropic/claude-sonnet-5-5` | high |
-| `steward.researcher` | `anthropic/claude-sonnet-5-5` | low |
-| `steward.writer` | `anthropic/claude-sonnet-5-5` | medium |
+| `steward.coder` | `anthropic/claude-opus-5-6` | medium |
+| `steward.deep-reasoner` | `anthropic/claude-opus-5-6` | xhigh |
+| `steward.reviewer` | `anthropic/claude-sonnet-5-6` | high |
+| `steward.researcher` | `anthropic/claude-sonnet-5-6` | low |
+| `steward.writer` | `anthropic/claude-sonnet-5-6` | medium |
 | `steward.mechanic` | `anthropic/claude-haiku-5-5` | medium |
-| `steward.top-reviewer` | `anthropic/claude-opus-5-5` | xhigh |
+| `steward.top-reviewer` | `anthropic/claude-opus-5-6` | xhigh |
 
 Older names, such as `steward.coder-opus-medium`, still launch the same profile through pi-subagents aliases, and `steward.reviewer-fable-xhigh` launches `steward.top-reviewer`. Settings are different: pi-subagents reads config such as `subagents.agentOverrides` under the new name only, so rename any override keys you saved under an old name, or let `/steward-models apply` move them.
 
 A bare `agent: "coder"`, without the `steward.` prefix, launches `steward.coder` instead of pi-subagents' builtin `worker` agent. pi-subagents lists `coder` as an alias of `worker`, but it matches an agent's own short name before it looks at aliases. To run `worker`, call it by its own name.
 
-If you ask for Fable by name, the edict runs `steward.top-reviewer` with `model: "anthropic/claude-fable-5-1:xhigh"`. The `:xhigh` suffix sets the thinking level; it becomes the level you name, if you name one.
+If you ask for Fable by name, the edict runs `steward.top-reviewer` with `model: "anthropic/claude-fable-5-2:xhigh"`. The `:xhigh` suffix sets the thinking level; it becomes the level you name, if you name one.
 
-pi needs version 1.1.0 or later for `anthropic/claude-haiku-5-5`, and a custom provider needs its own `claude-haiku-5-5` model entry.
+pi needs version 1.11.0 or later for `anthropic/claude-opus-5-6` and `anthropic/claude-sonnet-5-6`. A custom provider needs its own entries for `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5` in `~/.pi/agent/models.json`.
 
 If you reach Claude through another provider, override the model in `~/.pi/agent/settings.json`. The thinking level stays as the profile sets it unless you override that too:
 
@@ -217,9 +217,9 @@ To run some profiles on other providers, add overrides to `~/.pi/agent/settings.
       "steward.researcher": { "model": "ollama-cloud/deepseek-v4.1-flash", "thinking": "high" },
       "steward.writer": { "model": "ollama-cloud/deepseek-v4.1-flash", "thinking": "high" },
       "steward.mechanic": { "model": "ollama-cloud/deepseek-v4.1-flash", "thinking": "low" },
-      "steward.reviewer": { "model": "amorphic/claude-sonnet-5-5", "thinking": "high" },
+      "steward.reviewer": { "model": "amorphic/claude-sonnet-5-6", "thinking": "high" },
       "steward.deep-reasoner": { "model": "inherit", "thinking": "xhigh" },
-      "steward.top-reviewer": { "model": "amorphic/claude-opus-5-5", "thinking": "xhigh" }
+      "steward.top-reviewer": { "model": "amorphic/claude-opus-5-6", "thinking": "xhigh" }
     },
     "agentOverridesByProvider": {
       "amorphic": {
@@ -274,7 +274,7 @@ A small plan:
   "version": 1,
   "roles": {
     "*": {
-      "model": "anthropic/claude-sonnet-5-5",
+      "model": "anthropic/claude-sonnet-5-6",
       "thinking": "medium",
       "fallback": ["openrouter/anthropic/claude-sonnet-5.5"],
       "escalate": "main:high"
@@ -284,13 +284,13 @@ A small plan:
       "escalate": "role:deep-reasoner"
     },
     "deep-reasoner": {
-      "model": "anthropic/claude-opus-5-5",
+      "model": "anthropic/claude-opus-5-6",
       "thinking": "xhigh",
       "fallback": null,
       "escalate": null
     },
     "top-reviewer": {
-      "model": "anthropic/claude-opus-5-5",
+      "model": "anthropic/claude-opus-5-6",
       "thinking": "xhigh",
       "fallback": null,
       "escalate": null
@@ -380,17 +380,19 @@ The Copilot profiles carry role-only names. Each profile sets a reasoning effort
 
 | Profile | Model | Effort |
 |-|-|-|
-| `steward-delegation:coder` | Claude Opus 5.5 | medium |
-| `steward-delegation:deep-reasoner` | Claude Opus 5.5 | xhigh |
-| `steward-delegation:reviewer` | Claude Sonnet 5.5 | high |
-| `steward-delegation:researcher` | Claude Sonnet 5.5 | low |
-| `steward-delegation:writer` | Claude Sonnet 5.5 | medium |
+| `steward-delegation:coder` | Claude Opus 5.6 | medium |
+| `steward-delegation:deep-reasoner` | Claude Opus 5.6 | xhigh |
+| `steward-delegation:reviewer` | Claude Sonnet 5.6 | high |
+| `steward-delegation:researcher` | Claude Sonnet 5.6 | low |
+| `steward-delegation:writer` | Claude Sonnet 5.6 | medium |
 | `steward-delegation:mechanic` | Claude Haiku 5.5 | medium |
-| `steward-delegation:top-reviewer` | Claude Opus 5.5 | xhigh |
+| `steward-delegation:top-reviewer` | Claude Opus 5.6 | xhigh |
 
-Copilot does not resolve the `opus`, `sonnet`, `haiku`, and `fable` aliases, and model IDs differ by account and provider (for example a provider-prefixed `<provider>/claude-opus-5-5`). So the Copilot profiles set only `reasoning-effort`.
+Copilot does not resolve the `opus`, `sonnet`, `haiku`, and `fable` aliases, and model IDs differ by account and provider (for example a provider-prefixed `<provider>/claude-opus-5-6`). So the Copilot profiles set only `reasoning-effort`.
 
-Instead, the edict tells the main agent to pass two fields on every `task` call: `model`, the role's Claude model from the table above, copied from the task tool's own model list, and `reasoning_effort`, the role's level. `steward-delegation:top-reviewer` runs when you ask for the top reviewer or when a deep-reasoner pass is not enough. If you ask for Fable by name, the main agent runs the top reviewer on the Claude Fable 5.1 model from the task tool's list, at the effort you name (xhigh if you name none). If Claude Haiku 5.5 is not listed, the mechanic runs on Claude Sonnet 5.5 at `low`.
+Instead, the edict tells the main agent to pass two fields on every `task` call: `model`, the role's Claude model from the table above, copied from the task tool's own model list, and `reasoning_effort`, the role's level. `steward-delegation:top-reviewer` runs when you ask for the top reviewer or when a deep-reasoner pass is not enough. If you ask for Fable by name, the main agent runs the top reviewer on the Claude Fable 5.2 model from the task tool's list, at the effort you name (xhigh if you name none). If Claude Haiku 5.5 is not listed, the mechanic runs on Claude Sonnet 5.6 at `low`.
+
+Claude Opus 5.6 may not be listed. Copilot Pro does not include it, and on Business and Enterprise it stays off until an administrator allows it. The main agent then uses the newest Claude Opus that is listed and tells you once.
 
 ### Optional: bind a profile on your machine
 
